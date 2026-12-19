@@ -181,6 +181,13 @@ Asimov keeps a cache under `~/.cache/asimov/` so repeat runs are near-instant. T
 - `--no-write-cache` — *"don't touch state."* Uses the fast cache to read, but persists nothing. Handy with `--dry-run`.
 - Both together = a fully stateless run that reads and writes nothing. **`--no-cache` is an alias for this.**
 
+A cached run finds new projects through Spotlight, which can miss some, such as dot-named directories like `.venv` ([#147](https://github.com/AsimovMac/asimov/issues/147)). To make every run a full scan, including the scheduled one, turn cache reads off in the [config file](#configuration). The cache is still written, so a run with `--no-read-cache` costs the same as before:
+
+```ini
+[cache]
+read = false                     # every run behaves as if --no-read-cache were passed
+```
+
 
 ### `asimov doctor`
 

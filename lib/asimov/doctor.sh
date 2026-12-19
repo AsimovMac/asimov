@@ -259,9 +259,10 @@ doctor_check_config() {
         return 0
     fi
 
-    # Same grammar load_config accepts, but here anything unrecognised is
-    # reported instead of silently ignored — a typo'd key is invisible otherwise.
-    local section="" line key unknown=0
+    # Same grammar load_config accepts, but here anything unrecognised, or a
+    # value Asimov can't use, is reported instead of silently ignored — a
+    # typo'd key is invisible otherwise.
+    local section="" line key value problems=0
     while IFS= read -r line || [[ -n "$line" ]]; do
         line="${line%%#*}"
         line="${line#"${line%%[![:space:]]*}"}"
@@ -271,9 +272,9 @@ doctor_check_config() {
         if [[ "$line" =~ ^\[([a-z_]+)\]$ ]]; then
             section="${BASH_REMATCH[1]}"
             case "$section" in
-                fixed_dirs|scan|sentinels|skip_paths) ;;
+                cache|fixed_dirs|scan|sentinels|skip_paths) ;;
                 *)
-                    unknown=$((unknown + 1))
+                    problems=$((problems + 1))
                     doctor_problem "unknown section [${section}] in ${ASIMOV_CONFIG_FILE}"
                     ;;
             esac
@@ -282,14 +283,21 @@ doctor_check_config() {
 
         if [[ "$line" =~ ^([a-z_]+)[[:space:]]*=[[:space:]]*(.*)$ ]]; then
             key="${BASH_REMATCH[1]}"
+            value="${BASH_REMATCH[2]}"
             case "${section}:${key}" in
+                cache:read)
+                    if [[ "$value" != "true" && "$value" != "false" ]]; then
+                        problems=$((problems + 1))
+                        doctor_problem "[cache] read must be true or false, not '${value}', in ${ASIMOV_CONFIG_FILE}"
+                    fi
+                    ;;
                 fixed_dirs:enabled|fixed_dirs:extra|scan:extra|scan:dirs|\
                 sentinels:extra|sentinels:disabled|skip_paths:extra) ;;
                 *)
                     # A key under an already-reported section is the same fault.
                     case "$section" in
-                        fixed_dirs|scan|sentinels|skip_paths)
-                            unknown=$((unknown + 1))
+                        cache|fixed_dirs|scan|sentinels|skip_paths)
+                            problems=$((problems + 1))
                             doctor_problem "unknown key '${key}' under [${section}] in ${ASIMOV_CONFIG_FILE}"
                             ;;
                     esac
@@ -298,7 +306,7 @@ doctor_check_config() {
         fi
     done < "$ASIMOV_CONFIG_FILE"
 
-    [[ "$unknown" -eq 0 ]] && doctor_ok "${ASIMOV_CONFIG_FILE} looks valid"
+    [[ "$problems" -eq 0 ]] && doctor_ok "${ASIMOV_CONFIG_FILE} looks valid"
     return 0
 }
 

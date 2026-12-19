@@ -328,6 +328,47 @@ load test_helper
   assert_excluded "${HOME}/Code/My-Project/node_modules"
 }
 
+@test "[cache] read = false forces a full scan and still rebuilds the cache" {
+  create_project "Code/My-Project" "package.json" "node_modules"
+  run_asimov
+  assert_cached "${HOME}/Code/My-Project/node_modules"
+
+  write_config "[cache]
+read = false"
+  run_asimov
+  [[ "$status" -eq 0 ]]
+  [[ "$output" == *"Scanning for dependency"* ]]
+  [[ "$output" != *"Using cached paths"* ]]
+  assert_cached "${HOME}/Code/My-Project/node_modules"
+}
+
+@test "[cache] read = false finds a project a cached run misses" {
+  create_project "Code/My-Project" "package.json" "node_modules"
+  run_asimov
+
+  # Spotlight (the mock mdfind) reports nothing new, as for a dot-named directory.
+  create_project "Code/New-Project" "pyproject.toml" ".venv"
+  run_asimov
+  refute_excluded "${HOME}/Code/New-Project/.venv"
+
+  write_config "[cache]
+read = false"
+  run_asimov
+  [[ "$status" -eq 0 ]]
+  assert_excluded "${HOME}/Code/New-Project/.venv"
+}
+
+@test "[cache] read = true keeps using the cache" {
+  create_project "Code/My-Project" "package.json" "node_modules"
+  run_asimov
+
+  write_config "[cache]
+read = true"
+  run_asimov
+  [[ "$status" -eq 0 ]]
+  [[ "$output" == *"Using cached paths"* ]]
+}
+
 # =============================================================================
 # Failed-path persistence
 # =============================================================================
