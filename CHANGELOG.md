@@ -25,6 +25,9 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 
 ### Fixed
 
+- `asimov doctor` now flags a schedule that runs as root from `/Library/LaunchDaemons`
+  (`sudo brew services start asimov`) and prints the steps to move it to your user
+  ([#145](https://github.com/AsimovMac/asimov/issues/145)).
 - `asimov doctor` now recognizes the scheduled launch agent created by modern Homebrew services
   (`sh.brew.asimov`), which was previously reported as "not scheduled". Plists defining their binary
   under `ProgramArguments` instead of `Program` are also now handled properly ([#134](https://github.com/AsimovMac/asimov/issues/134)).
