@@ -19,6 +19,10 @@ setup() {
   done < <(printf '%s\n' "${PATH//:/$'\n'}")
   export PATH="$clean_path"
 
+  # Never read the real system schedules from a test.
+  ASIMOV_DOCTOR_DAEMONS_DIR="${TEST_TEMP_DIR}/LaunchDaemons"
+  export ASIMOV_DOCTOR_DAEMONS_DIR
+
   ASIMOV_TEST_EXCLUSIONS="${TEST_TEMP_DIR}/.exclusions"
   export ASIMOV_TEST_EXCLUSIONS
   touch "$ASIMOV_TEST_EXCLUSIONS"

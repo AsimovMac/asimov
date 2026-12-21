@@ -198,6 +198,32 @@ require_non_root() {
   [[ "$output" == *"homebrew.mxcl.asimov"* ]]
 }
 
+@test "doctor flags a root brew schedule and prints the move to your user" {
+  mkdir -p "$ASIMOV_DOCTOR_DAEMONS_DIR"
+  touch "${ASIMOV_DOCTOR_DAEMONS_DIR}/homebrew.mxcl.asimov.plist"
+
+  run_asimov doctor
+
+  [[ "$status" -eq 1 ]]
+  [[ "$output" == *"homebrew.mxcl.asimov: runs as root"* ]]
+  [[ "$output" == *"sudo brew services stop asimov"* ]]
+  [[ "$output" == *"sudo rm -rf ${HOME}/.cache/asimov"* ]]
+  [[ "$output" == *"brew services start asimov"* ]]
+  [[ "$output" != *"not scheduled"* ]]
+}
+
+@test "doctor flags a root schedule from an old install with launchctl steps" {
+  mkdir -p "$ASIMOV_DOCTOR_DAEMONS_DIR"
+  touch "${ASIMOV_DOCTOR_DAEMONS_DIR}/com.stevegrunwell.asimov.plist"
+
+  run_asimov doctor
+
+  [[ "$status" -eq 1 ]]
+  [[ "$output" == *"com.stevegrunwell.asimov: runs as root"* ]]
+  [[ "$output" == *"sudo launchctl bootout system/com.stevegrunwell.asimov"* ]]
+  [[ "$output" != *"sudo brew services stop"* ]]
+}
+
 @test "doctor says so when nothing is scheduled" {
   run_asimov doctor
   [[ "$status" -eq 0 ]]
