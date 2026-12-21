@@ -160,7 +160,11 @@ doctor_check_schedule() {
         active=$((active + 1))
         [[ "$label" == "$ASIMOV_BREW_LABEL" ]] && keep="$ASIMOV_BREW_LABEL"
 
-        program="$(plutil -extract Program raw "$plist" 2>/dev/null || plutil -extract ProgramArguments.0 raw "$plist" 2>/dev/null || true)"
+        # Homebrew writes ProgramArguments, not Program. Only an absolute path
+        # counts: some plutil versions print an error and still exit 0.
+        program="$(plutil -extract Program raw "$plist" 2>/dev/null || true)"
+        [[ "$program" == /* ]] || program="$(plutil -extract ProgramArguments.0 raw "$plist" 2>/dev/null || true)"
+        [[ "$program" == /* ]] || program=""
         if [[ -n "$program" && ! -x "$program" ]]; then
             doctor_problem "${label}: its program ${program} no longer exists"
             if [[ "$label" == "$ASIMOV_BREW_LABEL" ]]; then
