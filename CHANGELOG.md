@@ -20,8 +20,20 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 
 ### Changed
 
+- Full scans start one process per matching directory instead of one per sentinel, so a
+  folder named `target`, `build` or `bin` is checked once. About 2x faster on a synthetic
+  home with 200 projects.
+- Errors and warnings now start with a marker (red `✗`, yellow `⚠`), and their colours follow
+  whether stderr is a terminal, not stdout. The message text is unchanged.
+
 ### Fixed
 
+- A run could hang forever when macOS handed out small pipe buffers: a here-string carrying
+  every new path was written into a pipe the same process only read afterwards. Thanks
+  @dyankov91 for the diagnosis ([#138](https://github.com/AsimovMac/asimov/issues/138)).
+- `asimov doctor` now flags a schedule that runs as root from `/Library/LaunchDaemons`
+  (`sudo brew services start asimov`) and prints the steps to move it to your user
+  ([#145](https://github.com/AsimovMac/asimov/issues/145)).
 - `asimov doctor` now recognizes the scheduled launch agent created by modern Homebrew services
   (`sh.brew.asimov`), which was previously reported as "not scheduled". Plists defining their binary
   under `ProgramArguments` instead of `Program` are also now handled properly ([#134](https://github.com/AsimovMac/asimov/issues/134)).

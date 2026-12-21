@@ -56,13 +56,13 @@ exclude_paths_from_stdin() {
     local -a to_exclude=()
     local already_excluded=0
     if [[ -f "$ASIMOV_EXCLUDED_CACHE" ]]; then
-        local new_paths_str
-        new_paths_str="$(printf '%s\n' "${all_paths[@]}" | grep -Fxvf "$ASIMOV_EXCLUDED_CACHE" || true)"
-        if [[ -n "$new_paths_str" ]]; then
-            while IFS= read -r path; do
-                to_exclude+=("$path")
-            done <<< "$new_paths_str"
-        fi
+        # Process substitution, not a here-string: bash 5.1+ writes a here-string
+        # into a pipe that this same process reads only afterwards, which hangs
+        # forever when macOS hands out small pipe buffers (#138).
+        while IFS= read -r path; do
+            [[ -n "$path" ]] || continue
+            to_exclude+=("$path")
+        done < <(printf '%s\n' "${all_paths[@]}" | grep -Fxvf "$ASIMOV_EXCLUDED_CACHE" || true)
         already_excluded=$(( ${#all_paths[@]} - ${#to_exclude[@]} ))
         if [[ -n "$ASIMOV_VERBOSE" && $already_excluded -gt 0 ]]; then
             echo "- ${already_excluded} paths already excluded, skipping."
@@ -160,13 +160,13 @@ exclude_paths_from_stdin() {
         # "Error (-20)" / EINVAL. The common case is Go's module cache, which is
         # deliberately 0555. Check first: addexclusion costs ~11s even when it fails.
         if [[ ! -w "$path" ]]; then
-            echo "! ${path}: read-only, cannot be excluded — skipping." >&2
+            msg_warn "${path}: read-only, cannot be excluded — skipping."
             [[ -z "$ASIMOV_NO_WRITE_CACHE" ]] && append_state "$path" "$ASIMOV_FAILED_STATE"
             continue
         fi
         # tmutil prints its POSIXError dump to stdout, not stderr — silence both.
         if ! tmutil addexclusion "${path}" >/dev/null 2>&1; then
-            echo "! ${path}: failed to exclude (tmutil error), skipping." >&2
+            msg_warn "${path}: failed to exclude (tmutil error), skipping."
             # Persist failure so we skip this path on subsequent runs.
             # Use --no-read-cache to retry.
             [[ -z "$ASIMOV_NO_WRITE_CACHE" ]] && append_state "$path" "$ASIMOV_FAILED_STATE"

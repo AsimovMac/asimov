@@ -38,7 +38,7 @@ parse_args() {
             --help)       print_usage; exit 0 ;;
             --version)    printf '%s\n' "$ASIMOV_VERSION"; exit 0 ;;
             -*)
-                echo "asimov: unknown option '$arg'" >&2
+                msg_error "asimov: unknown option '$arg'"
                 print_usage >&2
                 exit 1
                 ;;
@@ -49,7 +49,7 @@ parse_args() {
     done
 
     if [[ -n "$ASIMOV_QUIET" && -n "$ASIMOV_VERBOSE" ]]; then
-        echo "asimov: --quiet and --verbose are mutually exclusive" >&2
+        msg_error "asimov: --quiet and --verbose are mutually exclusive"
         exit 1
     fi
 }
@@ -57,7 +57,7 @@ parse_args() {
 # The default command: find dependency directories and exclude them.
 cmd_scan() {
     if [[ ! -d "$ASIMOV_ROOT" ]]; then
-        echo "asimov: root directory does not exist or is not a directory: $ASIMOV_ROOT" >&2
+        msg_error "asimov: root directory does not exist or is not a directory: $ASIMOV_ROOT"
         exit 1
     fi
 
