@@ -160,10 +160,11 @@ doctor_check_schedule() {
         active=$((active + 1))
         [[ "$label" == "$ASIMOV_BREW_LABEL" ]] && keep="$ASIMOV_BREW_LABEL"
 
-        # Homebrew writes ProgramArguments, not Program. Only an absolute path
-        # counts: some plutil versions print an error and still exit 0.
-        program="$(plutil -extract Program raw "$plist" 2>/dev/null || true)"
-        [[ "$program" == /* ]] || program="$(plutil -extract ProgramArguments.0 raw "$plist" 2>/dev/null || true)"
+        # Homebrew writes ProgramArguments, not Program. PlistBuddy, not plutil:
+        # plutil on macOS 15 cannot extract an array element. Only an absolute
+        # path counts, so an error message is never mistaken for a program.
+        program="$(/usr/libexec/PlistBuddy -c 'Print :Program' "$plist" 2>/dev/null || true)"
+        [[ "$program" == /* ]] || program="$(/usr/libexec/PlistBuddy -c 'Print :ProgramArguments:0' "$plist" 2>/dev/null || true)"
         [[ "$program" == /* ]] || program=""
         if [[ -n "$program" && ! -x "$program" ]]; then
             doctor_problem "${label}: its program ${program} no longer exists"

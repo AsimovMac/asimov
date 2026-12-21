@@ -421,25 +421,3 @@ enabled = true"
   [[ "$output" == *"No problems found"* ]]
 }
 
-# Some plutil versions (seen on the macOS 15 CI runner) print an error for a
-# missing key and still exit 0. The ProgramArguments fallback must still run.
-@test "doctor reads ProgramArguments when plutil exits 0 for a missing Program" {
-  mkdir -p "${TEST_TEMP_DIR}/stub-bin"
-  cat > "${TEST_TEMP_DIR}/stub-bin/plutil" <<'STUB'
-#!/usr/bin/env bash
-if [[ "$1 $2" == "-extract Program" ]]; then
-  echo "Could not extract value, error: No value at that key path or invalid key path: Program"
-  exit 0
-fi
-exec /usr/bin/plutil "$@"
-STUB
-  chmod +x "${TEST_TEMP_DIR}/stub-bin/plutil"
-  export PATH="${TEST_TEMP_DIR}/stub-bin:$PATH"
-  write_launch_agent_with_args "sh.brew.asimov" "$(command -v bash)"
-  set_loaded_agents "sh.brew.asimov"
-
-  run_asimov doctor
-
-  [[ "$status" -eq 0 ]]
-  [[ "$output" == *"sh.brew.asimov"*"loaded"* ]]
-}
