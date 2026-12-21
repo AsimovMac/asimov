@@ -177,6 +177,12 @@ asimov_main() {
     init_root_paths
     load_config
 
+    # [cache] read = false makes every run behave as if --no-read-cache were
+    # passed, so a scheduled run can do a full scan without editing its plist.
+    if [[ "$ASIMOV_CONFIG_CACHE_READ" == "false" ]]; then
+        ASIMOV_NO_READ_CACHE=1
+    fi
+
     case "$ASIMOV_COMMAND" in
         prune)  cmd_prune;  exit 0 ;;
         doctor) cmd_doctor; exit $? ;;
