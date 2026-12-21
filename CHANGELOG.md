@@ -27,6 +27,9 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 - Sentinel matches nested under directories configured with `[fixed_dirs] extra` are now
   skipped, avoiding redundant per-directory Time Machine exclusions before the configured
   parent directory is excluded ([#132](https://github.com/AsimovMac/asimov/issues/132)).
+- A directory that is deleted and recreated (`rm -rf node_modules && npm install`) is
+  excluded again on the next run, instead of staying in backups until `--no-read-cache`
+  ([#139](https://github.com/AsimovMac/asimov/issues/139)).
 
 ### Removed
 
