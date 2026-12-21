@@ -289,7 +289,10 @@ Global tool caches in your home directory (`~/.cache`, `~/.gradle/caches`, …) 
 enabled = true                   # exclude the built-in global caches
 extra   = ~/my-build-cache       # plus any paths you name (always excluded when they exist)
 extra   = ~/golang/pkg/mod       # e.g. a Go module cache under a custom GOPATH
+extra   = ~/Library/Application Support/Google/Chrome/*/Service Worker/CacheStorage
 ```
+
+An `extra` path may contain `*`, `?` or `[...]`, so one line covers every Chrome profile. A glob does not cross a `/`. A path that exists exactly as written is always used as is, so a folder whose name contains `[` keeps working.
 
 ### Skip parts of your home directory
 

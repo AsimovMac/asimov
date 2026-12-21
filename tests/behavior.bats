@@ -396,6 +396,61 @@ extra = ~/.custom-cache"
   [[ "$(count_exclusions)" -eq 1 ]]
 }
 
+@test "config: extra fixed dir expands a glob" {
+  mkdir -p "${HOME}/builds/alpha/dist" "${HOME}/builds/beta/dist"
+  write_config "[fixed_dirs]
+extra = ~/builds/*/dist"
+  run_asimov
+  assert_excluded "${HOME}/builds/alpha/dist"
+  assert_excluded "${HOME}/builds/beta/dist"
+}
+
+@test "config: extra fixed dir glob keeps paths containing spaces intact" {
+  mkdir -p "${HOME}/Application Support/My App/Code Cache"
+  write_config "[fixed_dirs]
+extra = ~/Application Support/*/Code Cache"
+  run_asimov
+  assert_excluded "${HOME}/Application Support/My App/Code Cache"
+}
+
+@test "config: extra fixed dir glob matching nothing is not an error" {
+  write_config "[fixed_dirs]
+extra = ~/nowhere/*/dist"
+  run_asimov
+  [[ "$status" -eq 0 ]]
+  [[ "$(count_exclusions)" -eq 0 ]]
+}
+
+@test "config: extra fixed dir glob only matches directories, not files" {
+  mkdir -p "${HOME}/builds/alpha"
+  touch "${HOME}/builds/alpha/dist"
+  write_config "[fixed_dirs]
+extra = ~/builds/*/dist"
+  run_asimov
+  [[ "$status" -eq 0 ]]
+  [[ "$(count_exclusions)" -eq 0 ]]
+}
+
+@test "config: extra fixed dir that exists as written is never globbed" {
+  # Backwards compatibility: [a] would match a directory named "a" as a glob.
+  mkdir -p "${HOME}/odd/[a]" "${HOME}/odd/a"
+  write_config "[fixed_dirs]
+extra = ~/odd/[a]"
+  run_asimov
+  assert_excluded "${HOME}/odd/[a]"
+  refute_excluded "${HOME}/odd/a"
+}
+
+@test "config: extra fixed dir glob suppresses nested sentinel exclusions" {
+  create_project "builds/alpha/My-Project" "package.json" "node_modules"
+  write_config "[fixed_dirs]
+extra = ~/builds/*"
+  run_asimov --no-cache
+  assert_excluded "${HOME}/builds/alpha"
+  refute_excluded "${HOME}/builds/alpha/My-Project/node_modules"
+  [[ "$(count_exclusions)" -eq 1 ]]
+}
+
 @test "config: extra sentinel pair triggers exclusion" {
   create_project "Code/My-Project" "custom.config" ".custom-deps"
   write_config "[sentinels]

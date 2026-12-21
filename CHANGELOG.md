@@ -17,6 +17,9 @@ This project adheres to [Semantic Versioning](http://semver.org/).
   new projects, such as dot-named directories
   ([#147](https://github.com/AsimovMac/asimov/issues/147)).
 - `asimov doctor` reports a `[cache] read` value other than `true` or `false`.
+- `[fixed_dirs] extra` accepts globs (`*`, `?`, `[...]`), so one line covers every
+  browser profile: `~/Library/Application Support/Google/Chrome/*/Service Worker/CacheStorage`
+  ([#146](https://github.com/AsimovMac/asimov/issues/146)).
 
 ### Changed
 
@@ -25,6 +28,8 @@ This project adheres to [Semantic Versioning](http://semver.org/).
   home with 200 projects.
 - Errors and warnings now start with a marker (red `✗`, yellow `⚠`), and their colours follow
   whether stderr is a terminal, not stdout. The message text is unchanged.
+- **Upgrade note:** a `[fixed_dirs] extra` path with `*`, `?` or `[` that does not exist as
+  written is now read as a pattern. A path that exists exactly as written is used as is.
 
 ### Fixed
 
