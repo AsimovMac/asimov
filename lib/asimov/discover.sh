@@ -12,13 +12,15 @@ discover_new_paths_via_mdfind() {
 
     # Resolve the active sentinel pairs once, not per candidate, and collect the
     # distinct directory names they match on for the Spotlight query.
-    local -a active_sentinels=() dir_names=()
+    # Split each pair once here, not once per candidate in the loop below.
+    local -a active_dirs=() active_files=() dir_names=()
     local pair parts dir_name seen=""
     while IFS= read -r pair; do
         [[ -n "$pair" ]] || continue
-        active_sentinels+=("$pair")
         read -ra parts <<< "$pair"
         dir_name="${parts[0]}"
+        active_dirs+=("$dir_name")
+        active_files+=("${parts[1]}")
         if [[ " $seen " != *" $dir_name "* ]]; then
             dir_names+=("$dir_name")
             seen="$seen $dir_name"
@@ -129,13 +131,19 @@ discover_new_paths_via_mdfind() {
         local candidate_basename="${candidate##*/}"
         local sentinel_found=false
 
-        for pair in "${active_sentinels[@]}"; do
-            read -ra parts <<< "$pair"
-            [[ "${parts[0]}" == "$candidate_basename" ]] || continue
-            local sentinel_name="${parts[1]}"
+        local i sentinel_name
+        local -a matches
+        for (( i = 0; i < ${#active_dirs[@]}; i++ )); do
+            [[ "${active_dirs[$i]}" == "$candidate_basename" ]] || continue
+            sentinel_name="${active_files[$i]}"
             if [[ "$sentinel_name" == *'*'* ]]; then
-                # shellcheck disable=SC2086
-                if (cd "$parent_dir" && ls -d $sentinel_name) >/dev/null 2>&1; then
+                # In-process glob instead of a subshell + ls per candidate. The
+                # quoted parent is literal; an unmatched glob stays as the pattern,
+                # which then fails -e, the same as `ls -d` failing. -L keeps a
+                # dangling symlink as a match, as `ls -d` did.
+                # shellcheck disable=SC2206
+                matches=( "$parent_dir"/$sentinel_name )
+                if [[ -e "${matches[0]}" || -L "${matches[0]}" ]]; then
                     sentinel_found=true
                     break
                 fi

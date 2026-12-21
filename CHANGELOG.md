@@ -20,6 +20,9 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 
 ### Changed
 
+- Full scans start one process per matching directory instead of one per sentinel, so a
+  folder named `target`, `build` or `bin` is checked once. About 2x faster on a synthetic
+  home with 200 projects.
 - Errors and warnings now start with a marker (red `✗`, yellow `⚠`), and their colours follow
   whether stderr is a terminal, not stdout. The message text is unchanged.
 

@@ -412,6 +412,20 @@ disabled = node_modules package.json"
   refute_excluded "${HOME}/Code/My-Project/node_modules"
 }
 
+@test "config: extra sentinel sharing a built-in directory name is matched" {
+  # One find clause per directory name: the extra sentinel joins the built-in
+  # `target` sentinels instead of getting its own clause.
+  create_project "Code/Custom" "custom.marker" "target"
+  create_project "Code/Rust" "Cargo.toml" "target"
+  mkdir -p "${HOME}/Code/Plain/target"
+  write_config "[sentinels]
+extra = target custom.marker"
+  run_asimov --full-scan
+  assert_excluded "${HOME}/Code/Custom/target"
+  assert_excluded "${HOME}/Code/Rust/target"
+  refute_excluded "${HOME}/Code/Plain/target"
+}
+
 @test "config: glob sentinel from config does not allow shell injection" {
   # A malicious glob sentinel must not be able to run arbitrary commands when
   # interpolated into the find -execdir sh -c check (S1 regression test).
