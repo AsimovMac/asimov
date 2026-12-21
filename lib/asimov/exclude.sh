@@ -145,13 +145,13 @@ exclude_paths_from_stdin() {
         # "Error (-20)" / EINVAL. The common case is Go's module cache, which is
         # deliberately 0555. Check first: addexclusion costs ~11s even when it fails.
         if [[ ! -w "$path" ]]; then
-            echo "! ${path}: read-only, cannot be excluded — skipping." >&2
+            msg_warn "${path}: read-only, cannot be excluded — skipping."
             [[ -z "$ASIMOV_NO_WRITE_CACHE" ]] && append_state "$path" "$ASIMOV_FAILED_STATE"
             continue
         fi
         # tmutil prints its POSIXError dump to stdout, not stderr — silence both.
         if ! tmutil addexclusion "${path}" >/dev/null 2>&1; then
-            echo "! ${path}: failed to exclude (tmutil error), skipping." >&2
+            msg_warn "${path}: failed to exclude (tmutil error), skipping."
             # Persist failure so we skip this path on subsequent runs.
             # Use --no-read-cache to retry.
             [[ -z "$ASIMOV_NO_WRITE_CACHE" ]] && append_state "$path" "$ASIMOV_FAILED_STATE"

@@ -15,7 +15,7 @@ resolve_scan_dirs() {
 
     if [[ -n "$ASIMOV_SCAN_DIR" ]]; then
         if [[ ! -d "$ASIMOV_SCAN_DIR" ]]; then
-            echo "asimov: not a directory: ${ASIMOV_SCAN_DIR}" >&2
+            msg_error "asimov: not a directory: ${ASIMOV_SCAN_DIR}"
             exit 1
         fi
         ASIMOV_SCAN_DIRS=("$ASIMOV_SCAN_DIR")
@@ -25,19 +25,19 @@ resolve_scan_dirs() {
     local scan_dir
     if [[ ${#ASIMOV_CONFIG_SCAN_DIRS_ONLY[@]} -gt 0 ]]; then
         if [[ ${#ASIMOV_CONFIG_SCAN_DIRS[@]} -gt 0 && -z "$ASIMOV_QUIET" ]]; then
-            echo "asimov: [scan] dirs is set, ignoring [scan] extra" >&2
+            msg_warn "asimov: [scan] dirs is set, ignoring [scan] extra"
         fi
         for scan_dir in "${ASIMOV_CONFIG_SCAN_DIRS_ONLY[@]}"; do
             if [[ ! -d "$scan_dir" ]]; then
                 [[ -z "$ASIMOV_QUIET" ]] && \
-                    echo "asimov: configured scan directory does not exist, skipping: ${scan_dir}" >&2
+                    msg_warn "asimov: configured scan directory does not exist, skipping: ${scan_dir}"
                 continue
             fi
             ASIMOV_SCAN_DIRS+=("$scan_dir")
         done
 
         if [[ ${#ASIMOV_SCAN_DIRS[@]} -eq 0 ]]; then
-            echo "asimov: none of the [scan] dirs in ${ASIMOV_CONFIG_FILE} exist" >&2
+            msg_error "asimov: none of the [scan] dirs in ${ASIMOV_CONFIG_FILE} exist"
             exit 1
         fi
     else
@@ -45,7 +45,7 @@ resolve_scan_dirs() {
         for scan_dir in ${ASIMOV_CONFIG_SCAN_DIRS[@]+"${ASIMOV_CONFIG_SCAN_DIRS[@]}"}; do
             if [[ ! -d "$scan_dir" ]]; then
                 [[ -z "$ASIMOV_QUIET" ]] && \
-                    echo "asimov: configured scan directory does not exist, skipping: ${scan_dir}" >&2
+                    msg_warn "asimov: configured scan directory does not exist, skipping: ${scan_dir}"
                 continue
             fi
             ASIMOV_SCAN_DIRS+=("$scan_dir")

@@ -26,8 +26,8 @@ ASIMOV_SKIP_PATHS=()
 # vanished means a broken install, not a recoverable condition.
 require_data_file() {
     [[ -r "$1" ]] && return 0
-    echo "asimov: missing data file: $1" >&2
-    echo "  This install is incomplete. Reinstall asimov, or set ASIMOV_DATA to the data directory." >&2
+    msg_error "asimov: missing data file: $1"
+    msg_hint "This install is incomplete. Reinstall asimov, or set ASIMOV_DATA to the data directory."
     exit 1
 }
 
@@ -40,7 +40,7 @@ load_sentinels() {
     while IFS=$'\t' read -r dir sentinel ecosystem _ || [[ -n "$dir" ]]; do
         [[ -z "$dir" || "$dir" == '#'* ]] && continue
         if [[ -z "$sentinel" ]]; then
-            echo "asimov: ${file}: entry '${dir}' has no sentinel, skipping" >&2
+            msg_warn "asimov: ${file}: entry '${dir}' has no sentinel, skipping"
             continue
         fi
         ASIMOV_SENTINEL_DIR+=("$dir")
