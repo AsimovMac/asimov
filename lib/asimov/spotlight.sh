@@ -62,7 +62,7 @@ spotlight_backup_plist() {
     ensure_cache_dir
     cp -p "$plist" "$backup" 2>/dev/null || return 1
     # cp as root leaves the copy root-owned; hand it back, as ensure_cache_dir does.
-    console_user="$(stat -f '%Su' /dev/console 2>/dev/null || echo '')"
+    console_user="${SUDO_USER:-$(/usr/bin/stat -f '%Su' /dev/console 2>/dev/null || echo '')}"
     if [[ "${EUID:-$(id -u)}" -eq 0 && -n "$console_user" && "$console_user" != "root" ]]; then
         chown "$console_user" "$backup" 2>/dev/null || true
     fi

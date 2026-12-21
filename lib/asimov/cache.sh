@@ -67,7 +67,7 @@ ensure_cache_dir() {
     fi
     if [[ "${EUID:-$(id -u)}" -eq 0 ]]; then
         local console_user
-        console_user="$(stat -f '%Su' /dev/console 2>/dev/null || echo '')"
+        console_user="${SUDO_USER:-$(/usr/bin/stat -f '%Su' /dev/console 2>/dev/null || echo '')}"
         if [[ -n "$console_user" && "$console_user" != "root" ]]; then
             # Create the state files *before* the chown. Appending to an existing
             # file never changes its owner, so every write later in this root run
