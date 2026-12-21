@@ -270,6 +270,26 @@ extra = ~/Music"
   [[ "$output" == *"looks valid"* ]]
 }
 
+@test "doctor accepts [cache] read" {
+  write_config "[cache]
+read = false"
+
+  run_asimov doctor
+
+  [[ "$status" -eq 0 ]]
+  [[ "$output" == *"looks valid"* ]]
+}
+
+@test "doctor flags a [cache] read value that is not true or false" {
+  write_config "[cache]
+read = no"
+
+  run_asimov doctor
+
+  [[ "$status" -eq 1 ]]
+  [[ "$output" == *"read must be true or false"* ]]
+}
+
 @test "doctor flags an unknown key under [skip_paths]" {
   write_config "[skip_paths]
 exrta = ~/Music"
