@@ -14,9 +14,11 @@
 #     arguments at all, so running it to ask its version would start a real
 #     scan; versions are read out of the file instead.
 
-# The label a current install schedules itself under. Everything else in the
-# list below is a leftover to be removed, never re-loaded.
+# The label a current install schedules itself under, and the one `brew services`
+# uses. Everything else in the list below is a leftover to be removed, never
+# re-loaded.
 readonly ASIMOV_CURRENT_LABEL='com.stevegrunwell.asimov'
+readonly ASIMOV_BREW_LABEL='sh.brew.asimov'
 
 # Every known LaunchAgent label Asimov has ever shipped under, plus Homebrew's.
 readonly ASIMOV_DOCTOR_LABELS=(
@@ -150,18 +152,23 @@ doctor_check_schedule() {
     doctor_heading 'Schedule'
 
     local agents_dir="${ASIMOV_ROOT}/Library/LaunchAgents"
-    local label plist program active=0
+    local label plist program active=0 keep="$ASIMOV_CURRENT_LABEL"
 
     for label in "${ASIMOV_DOCTOR_LABELS[@]}"; do
         plist="${agents_dir}/${label}.plist"
         [[ -f "$plist" ]] || continue
         active=$((active + 1))
+        [[ "$label" == "$ASIMOV_BREW_LABEL" ]] && keep="$ASIMOV_BREW_LABEL"
 
         program="$(plutil -extract Program raw "$plist" 2>/dev/null || plutil -extract ProgramArguments.0 raw "$plist" 2>/dev/null || true)"
         if [[ -n "$program" && ! -x "$program" ]]; then
             doctor_problem "${label}: its program ${program} no longer exists"
-            doctor_fix "launchctl bootout gui/\$(id -u)/${label}"
-            doctor_fix "rm ${plist}"
+            if [[ "$label" == "$ASIMOV_BREW_LABEL" ]]; then
+                doctor_fix "brew services cleanup"
+            else
+                doctor_fix "launchctl bootout gui/\$(id -u)/${label}"
+                doctor_fix "rm ${plist}"
+            fi
             continue
         fi
 
@@ -170,7 +177,7 @@ doctor_check_schedule() {
         elif [[ "$label" == "$ASIMOV_CURRENT_LABEL" ]]; then
             doctor_problem "${label}: installed but not loaded, so it never runs"
             doctor_fix "launchctl bootstrap gui/\$(id -u) ${plist}"
-        elif [[ "$label" == 'sh.brew.asimov' ]]; then
+        elif [[ "$label" == "$ASIMOV_BREW_LABEL" ]]; then
             doctor_problem "${label}: installed but not loaded, so it never runs"
             doctor_fix "brew services start asimov"
         else
@@ -185,7 +192,7 @@ doctor_check_schedule() {
         doctor_note "not scheduled — Asimov only runs when you run it"
     elif [[ "$active" -gt 1 ]]; then
         doctor_problem "more than one schedule is installed (${active}) — they will both run"
-        doctor_fix "Keep com.stevegrunwell.asimov and bootout the rest."
+        doctor_fix "Keep ${keep} and bootout the rest."
     fi
     return 0
 }

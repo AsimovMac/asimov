@@ -154,6 +154,29 @@ require_non_root() {
   [[ "$output" == *"no longer exists"* ]]
 }
 
+@test "doctor suggests brew services cleanup when the brew schedule's program is gone" {
+  write_launch_agent_with_args "sh.brew.asimov" "/opt/homebrew/Cellar/asimov/0.3.0/bin/asimov"
+  set_loaded_agents "sh.brew.asimov"
+
+  run_asimov doctor
+
+  [[ "$status" -eq 1 ]]
+  [[ "$output" == *"brew services cleanup"* ]]
+  [[ "$output" != *"rm ${HOME}/Library/LaunchAgents/sh.brew.asimov.plist"* ]]
+}
+
+@test "doctor advises keeping the brew schedule when it is one of several" {
+  write_launch_agent_with_args "sh.brew.asimov" "$(command -v bash)"
+  write_launch_agent "com.django23.asimov" "$(command -v bash)"
+  set_loaded_agents "sh.brew.asimov" "com.django23.asimov"
+
+  run_asimov doctor
+
+  [[ "$status" -eq 1 ]]
+  [[ "$output" == *"more than one schedule"* ]]
+  [[ "$output" == *"Keep sh.brew.asimov"* ]]
+}
+
 @test "doctor flags two schedules running at once" {
   write_launch_agent "com.stevegrunwell.asimov" "$(command -v bash)"
   write_launch_agent "com.django23.asimov" "$(command -v bash)"
