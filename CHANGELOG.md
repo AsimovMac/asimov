@@ -12,6 +12,11 @@ This project adheres to [Semantic Versioning](http://semver.org/).
   adds to home. Home is scanned only if you list it yourself, so you can scan just
   `~/Code` instead of all of home
   ([#129](https://github.com/AsimovMac/asimov/issues/129)).
+- `[cache] read = false` config key: every run, the scheduled one included, does a full
+  scan as if `--no-read-cache` were passed. A cached run's Spotlight top-up misses some
+  new projects, such as dot-named directories
+  ([#147](https://github.com/AsimovMac/asimov/issues/147)).
+- `asimov doctor` reports a `[cache] read` value other than `true` or `false`.
 
 ### Changed
 
@@ -25,6 +30,9 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 - Sentinel matches nested under directories configured with `[fixed_dirs] extra` are now
   skipped, avoiding redundant per-directory Time Machine exclusions before the configured
   parent directory is excluded ([#132](https://github.com/AsimovMac/asimov/issues/132)).
+- A directory that is deleted and recreated (`rm -rf node_modules && npm install`) is
+  excluded again on the next run, instead of staying in backups until `--no-read-cache`
+  ([#139](https://github.com/AsimovMac/asimov/issues/139)).
 
 ### Removed
 
