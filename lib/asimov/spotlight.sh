@@ -19,7 +19,8 @@ spotlight_candidates() {
     local line
     while IFS= read -r line; do
         [[ -z "$line" || "$line" == \#* ]] && continue
-        [[ -d "$line" ]] && printf '%s\n' "$line"
+        [[ -d "$line" ]] || continue
+        printf '%s\n' "$line"
     done < "$ASIMOV_PATH_CACHE" | sort -u | dedup_nested_paths
 }
 
@@ -27,6 +28,18 @@ spotlight_candidates() {
 spotlight_recorded() {
     cache_readable "$ASIMOV_SPOTLIGHT_STATE" && cat "$ASIMOV_SPOTLIGHT_STATE"
     return 0
+}
+
+# Print the number of non-empty lines in the text $1.
+spotlight_count() {
+    printf '%s\n' "$1" | grep -c . || true
+}
+
+# True when the line $2 appears whole in the newline-separated text $1. Pure bash,
+# not a grep pipe: grep -q exits early, and on a long list the writer then dies of
+# SIGPIPE and pipefail reports "not found" for a path that is there.
+spotlight_has() {
+    [[ -n "$1" && $'\n'"$1"$'\n' == *$'\n'"$2"$'\n'* ]]
 }
 
 # Print the Exclusions entries of a Spotlight plist, one per line. Reading the real
@@ -72,9 +85,7 @@ spotlight_add_paths() {
 
     while IFS= read -r path; do
         [[ -n "$path" ]] || continue
-        if [[ -n "$present" ]] && printf '%s\n' "$present" | grep -Fxq -- "$path"; then
-            continue
-        fi
+        spotlight_has "$present" "$path" && continue
         if plutil -insert "Exclusions.0" -string "$path" "$plist" >/dev/null 2>&1; then
             printf '%s\n' "$path" >> "$state_file"
             SPOTLIGHT_ADDED=$((SPOTLIGHT_ADDED + 1))
@@ -82,7 +93,7 @@ spotlight_add_paths() {
             msg_warn "${path}: could not be added to the Spotlight Privacy list (plutil error), skipping."
             SPOTLIGHT_FAILED=$((SPOTLIGHT_FAILED + 1))
         fi
-    done <<< "$paths"
+    done < <(printf '%s\n' "$paths")
     return 0
 }
 
@@ -94,11 +105,21 @@ spotlight_remove_paths() {
     local plist="$1" state_file="$2" keep="${2}.tmp" count i value
     SPOTLIGHT_REMOVED=0
     SPOTLIGHT_FAILED=0
+
+    # An unreadable plist must not look like an empty list: that would drop every
+    # recorded entry from the state file while they all remain in the plist.
+    if ! plutil -lint "$plist" >/dev/null 2>&1; then
+        msg_error "asimov spotlight: ${plist} is not a readable plist. Nothing was changed."
+        SPOTLIGHT_FAILED=1
+        return 0
+    fi
     : > "$keep"
 
     count="$(plutil -extract Exclusions raw -o - "$plist" 2>/dev/null || echo 0)"
     for ((i = ${count:-0} - 1; i >= 0; i--)); do
-        value="$(plutil -extract "Exclusions.${i}" raw -o - "$plist" 2>/dev/null || true)"
+        if ! value="$(plutil -extract "Exclusions.${i}" raw -o - "$plist" 2>/dev/null)"; then
+            continue
+        fi
         [[ -n "$value" ]] || continue
         grep -Fxq -- "$value" "$state_file" || continue
         if plutil -remove "Exclusions.${i}" "$plist" >/dev/null 2>&1; then
@@ -109,7 +130,10 @@ spotlight_remove_paths() {
             SPOTLIGHT_FAILED=$((SPOTLIGHT_FAILED + 1))
         fi
     done
-    mv -f "$keep" "$state_file"
+    # Write back in place rather than mv: the temp file is root-owned, and replacing the
+    # state file with it would leave the console user unable to read it (issue #122).
+    cat "$keep" > "$state_file"
+    rm -f "$keep"
     return 0
 }
 
@@ -118,7 +142,7 @@ spotlight_print_list() {
     local path
     while IFS= read -r path; do
         [[ -n "$path" ]] && printf '  %s\n' "$path"
-    done <<< "$1"
+    done < <(printf '%s\n' "$1")
     return 0
 }
 
@@ -140,16 +164,14 @@ spotlight_add() {
     fi
     while IFS= read -r path; do
         [[ -n "$path" ]] || continue
-        if [[ -n "$existing" ]] && printf '%s\n' "$existing" | grep -Fxq -- "$path"; then
-            continue
-        fi
+        spotlight_has "$existing" "$path" && continue
         pending="${pending}${path}"$'\n'
-    done <<< "$candidates"
+    done < <(printf '%s\n' "$candidates")
 
-    count="$(printf '%s' "$pending" | grep -c . || true)"
+    count="$(spotlight_count "$pending")"
     if [[ "$count" -eq 0 ]]; then
         printf 'Spotlight already excludes all %s cached directories.\n' \
-            "$(printf '%s\n' "$candidates" | grep -c . || true)"
+            "$(spotlight_count "$candidates")"
         return 0
     fi
 
@@ -190,7 +212,7 @@ spotlight_remove() {
 
     if [[ -n "$ASIMOV_DRY_RUN" ]]; then
         printf '%s Spotlight exclusions added by Asimov would be removed:\n' \
-            "$(printf '%s\n' "$recorded" | grep -c . || true)"
+            "$(spotlight_count "$recorded")"
         spotlight_print_list "$recorded"
         printf '\nRun `sudo asimov spotlight --remove` to apply.\n'
         return 0

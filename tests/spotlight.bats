@@ -29,7 +29,7 @@ write_spotlight_fixture() {
 load_spotlight_functions() {
   local lib="${BATS_TEST_DIRNAME}/../lib/asimov/spotlight.sh"
   msg_warn() { :; }
-  eval "$(awk '/^spotlight_plist_entries\(\)/,/^}/; /^spotlight_add_paths\(\)/,/^}/; /^spotlight_remove_paths\(\)/,/^}/' "$lib")"
+  eval "$(awk '/^spotlight_has\(\)/,/^}/; /^spotlight_plist_entries\(\)/,/^}/; /^spotlight_add_paths\(\)/,/^}/; /^spotlight_remove_paths\(\)/,/^}/' "$lib")"
 }
 
 @test "spotlight without root refuses, names sudo, and leaves the plist alone" {
@@ -160,4 +160,35 @@ load_spotlight_functions() {
   entries="$(spotlight_plist_entries "$plist")"
   [[ "$entries" == "/Users/x/Theirs" ]]
   [[ ! -s "$state" ]]
+}
+
+@test "spotlight --dry-run survives a cache whose last path no longer exists" {
+  create_project "Code/Live" "package.json" "node_modules"
+  run_asimov --quiet
+  printf '%s\n' "${HOME}/zzz-gone/node_modules" >> "${HOME}/.cache/asimov/paths"
+  write_spotlight_fixture >/dev/null
+  run_asimov spotlight --dry-run
+  [[ "$status" -eq 0 ]]
+  [[ "$output" == *"Live/node_modules"* ]]
+}
+
+@test "spotlight_has finds an entry in a very long list" {
+  load_spotlight_functions
+  list="$(seq 1 20000 | sed 's|^|/Users/x/Code/project-|')"
+  spotlight_has "$list" "/Users/x/Code/project-2"
+  ! spotlight_has "$list" "/Users/x/Code/project-"
+}
+
+@test "spotlight --remove leaves the record alone when the plist is unreadable" {
+  load_spotlight_functions
+  msg_error() { :; }
+  local dir="${TEST_TEMP_DIR}/fixture"
+  mkdir -p "$dir"
+  plist="${dir}/bad.plist"
+  echo "not a plist" > "$plist"
+  state="${dir}/spotlight_applied"
+  printf '%s\n' "/Users/x/A/node_modules" > "$state"
+  spotlight_remove_paths "$plist" "$state"
+  [[ "$SPOTLIGHT_FAILED" -eq 1 ]]
+  [[ "$(cat "$state")" == "/Users/x/A/node_modules" ]]
 }
