@@ -55,12 +55,12 @@ curl -fsSL "${BASE_URL}/${PLIST_LABEL}.plist" | \
     sed "s|/usr/local/bin/asimov|${BIN_DIR}/asimov|" > "$PLIST_FILE"
 
 # Migrate: remove the legacy fork agent (label renamed django23 -> stevegrunwell in v0.10.0)
-if launchctl list 2>/dev/null | grep -q com.django23.asimov; then
+if grep -q com.django23.asimov < <(launchctl list 2>/dev/null); then
     launchctl remove com.django23.asimov 2>/dev/null || true
 fi
 
 # Unload existing daemon if present
-if launchctl list 2>/dev/null | grep -q "$PLIST_LABEL"; then
+if grep -q "$PLIST_LABEL" < <(launchctl list 2>/dev/null); then
     launchctl unload "$PLIST_FILE" 2>/dev/null || true
 fi
 
@@ -75,7 +75,7 @@ printf '  Schedule: daily (launchd)\n'
 printf '\n'
 
 # Check if ~/.local/bin is in PATH
-if ! echo "$PATH" | tr ':' '\n' | grep -Fxq "$BIN_DIR"; then
+if ! grep -Fxq "$BIN_DIR" < <(tr ':' '\n' <<< "$PATH"); then
     printf '\033[0;33mNote:\033[0m %s is not in your PATH.\n' "$BIN_DIR"
     printf 'Add this to your shell profile (~/.zshrc or ~/.bashrc):\n'
     # shellcheck disable=SC2016
