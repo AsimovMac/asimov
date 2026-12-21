@@ -20,6 +20,14 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 - `[fixed_dirs] extra` accepts globs (`*`, `?`, `[...]`), so one line covers every
   browser profile: `~/Library/Application Support/Google/Chrome/*/Service Worker/CacheStorage`
   ([#146](https://github.com/AsimovMac/asimov/issues/146)).
+- `[app_caches] enabled = true` config key: exclude the caches that Electron apps,
+  Chromium browsers and Spotify keep in `~/Library/Application Support`, such as HTTP,
+  GPU and service-worker caches. Off by default. The list lives in `data/app-caches.tsv`
+  ([#109](https://github.com/AsimovMac/asimov/pull/109),
+  [#110](https://github.com/AsimovMac/asimov/pull/110),
+  [#146](https://github.com/AsimovMac/asimov/issues/146)).
+- `asimov doctor` accepts the `[app_caches]` section and reports an `enabled` value other
+  than `true` or `false`.
 
 ### Changed
 

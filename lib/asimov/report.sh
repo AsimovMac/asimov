@@ -38,6 +38,12 @@ print_usage() {
     printf '\n'
     printf '  [scan]\n'
     printf '  extra = /private/var/www\n'
+    printf '\n'
+    printf 'To also exclude application caches (Electron apps, Chromium browsers, Spotify)\n'
+    printf 'kept in ~/Library/Application Support, opt in with:\n'
+    printf '\n'
+    printf '  [app_caches]\n'
+    printf '  enabled = true\n'
 }
 
 # Format a size in KB as human-readable string (e.g. 1.2G, 500M, 42K).

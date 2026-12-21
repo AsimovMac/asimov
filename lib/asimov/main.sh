@@ -97,6 +97,11 @@ cmd_scan() {
     if [[ "$ASIMOV_CONFIG_FIXED_DIRS_ENABLED" == "true" ]]; then
         exclude_existing_dirs '💾 Excluding known cache directories…' "${ASIMOV_FIXED_DIRS[@]}"
     fi
+    # App caches are opt-in via config. They live under ~/Library, which find and
+    # Spotlight skip, so they need no place in layer 2 of exclude_paths_from_stdin.
+    if [[ "$ASIMOV_CONFIG_APP_CACHES_ENABLED" == "true" ]]; then
+        exclude_existing_dirs '🧹 Excluding application caches…' "${ASIMOV_APP_CACHE_DIRS[@]}"
+    fi
     if [[ ${#ASIMOV_RESOLVED_EXTRA_FIXED_DIRS[@]} -gt 0 ]]; then
         exclude_existing_dirs '⚙️  Excluding user-configured directories…' \
             "${ASIMOV_RESOLVED_EXTRA_FIXED_DIRS[@]}"

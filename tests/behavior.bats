@@ -1104,3 +1104,138 @@ dirs = ${external}"
   [[ "$status" -eq 0 ]]
   [[ "$output" == *"Would exclude: ${HOME}/prune/app/node_modules"* ]]
 }
+
+# =============================================================================
+# Application caches ([app_caches], data/app-caches.tsv)
+# =============================================================================
+
+# Create a directory under ~/Library/Application Support.
+create_app_support_dir() {
+  mkdir -p "${HOME}/Library/Application Support/$1"
+}
+
+enable_app_caches() {
+  write_config "[app_caches]
+enabled = true"
+}
+
+@test "app caches: not excluded by default" {
+  create_app_support_dir "Spotify/PersistentCache"
+  run_asimov
+  [[ "$status" -eq 0 ]]
+  refute_excluded "${HOME}/Library/Application Support/Spotify/PersistentCache"
+  [[ "$(count_exclusions)" -eq 0 ]]
+}
+
+@test "app caches: not excluded when explicitly disabled" {
+  create_app_support_dir "Spotify/PersistentCache"
+  write_config "[app_caches]
+enabled = false"
+  run_asimov
+  refute_excluded "${HOME}/Library/Application Support/Spotify/PersistentCache"
+}
+
+@test "app caches: excluded when enabled" {
+  create_app_support_dir "Spotify/PersistentCache"
+  enable_app_caches
+  run_asimov
+  assert_excluded "${HOME}/Library/Application Support/Spotify/PersistentCache"
+}
+
+@test "app caches: matches a named cache one level below Application Support" {
+  create_app_support_dir "discord/Cache"
+  create_app_support_dir "Code/CachedExtensionVSIXs"
+  enable_app_caches
+  run_asimov
+  assert_excluded "${HOME}/Library/Application Support/discord/Cache"
+  assert_excluded "${HOME}/Library/Application Support/Code/CachedExtensionVSIXs"
+}
+
+@test "app caches: matches Chromium caches two and three levels down" {
+  create_app_support_dir "Arc/User Data/Code Cache"
+  create_app_support_dir "Google/Chrome/component_crx_cache"
+  create_app_support_dir "Figma/DesktopProfile/v20/Code Cache"
+  enable_app_caches
+  run_asimov
+  assert_excluded "${HOME}/Library/Application Support/Arc/User Data/Code Cache"
+  assert_excluded "${HOME}/Library/Application Support/Google/Chrome/component_crx_cache"
+  assert_excluded "${HOME}/Library/Application Support/Figma/DesktopProfile/v20/Code Cache"
+}
+
+@test "app caches: a generic Cache deeper than one level is left alone" {
+  # Too generic a name to trust below the app folder itself.
+  create_app_support_dir "Notion/Partitions/notion/Cache"
+  create_app_support_dir "SomeApp/data/Cache"
+  enable_app_caches
+  run_asimov
+  refute_excluded "${HOME}/Library/Application Support/Notion/Partitions/notion/Cache"
+  refute_excluded "${HOME}/Library/Application Support/SomeApp/data/Cache"
+}
+
+@test "app caches: leaves non-cache directories alone" {
+  create_app_support_dir "Code/User"
+  create_app_support_dir "Google/Chrome/Default"
+  enable_app_caches
+  run_asimov
+  refute_excluded "${HOME}/Library/Application Support/Code/User"
+  refute_excluded "${HOME}/Library/Application Support/Google/Chrome/Default"
+}
+
+@test "app caches: matches all four Chromium shader caches" {
+  create_app_support_dir "Chromium/GraphiteDawnCache"
+  create_app_support_dir "Chromium/GrShaderCache"
+  create_app_support_dir "Chromium/ShaderCache"
+  create_app_support_dir "Chromium/DawnWebGPUCache"
+  enable_app_caches
+  run_asimov
+  assert_excluded "${HOME}/Library/Application Support/Chromium/GraphiteDawnCache"
+  assert_excluded "${HOME}/Library/Application Support/Chromium/GrShaderCache"
+  assert_excluded "${HOME}/Library/Application Support/Chromium/ShaderCache"
+  assert_excluded "${HOME}/Library/Application Support/Chromium/DawnWebGPUCache"
+}
+
+@test "app caches: matches on-device model stores for any Chromium browser" {
+  create_app_support_dir "Microsoft Edge/OptGuideOnDeviceModel"
+  create_app_support_dir "BraveSoftware/Brave-Browser/optimization_guide_model_store"
+  enable_app_caches
+  run_asimov
+  assert_excluded "${HOME}/Library/Application Support/Microsoft Edge/OptGuideOnDeviceModel"
+  assert_excluded "${HOME}/Library/Application Support/BraveSoftware/Brave-Browser/optimization_guide_model_store"
+}
+
+@test "app caches: excludes the service-worker CacheStorage and ScriptCache" {
+  create_app_support_dir "Asana/Service Worker/CacheStorage"
+  create_app_support_dir "Google/Chrome/Default/Service Worker/ScriptCache"
+  create_app_support_dir "Arc/User Data/Profile 3/Service Worker/CacheStorage"
+  enable_app_caches
+  run_asimov
+  assert_excluded "${HOME}/Library/Application Support/Asana/Service Worker/CacheStorage"
+  assert_excluded "${HOME}/Library/Application Support/Google/Chrome/Default/Service Worker/ScriptCache"
+  assert_excluded "${HOME}/Library/Application Support/Arc/User Data/Profile 3/Service Worker/CacheStorage"
+}
+
+@test "app caches: leaves the service-worker Database and its parent alone" {
+  # Database/ holds the worker registrations: losing it logs you out of web apps.
+  create_app_support_dir "Asana/Service Worker/CacheStorage"
+  create_app_support_dir "Asana/Service Worker/Database"
+  enable_app_caches
+  run_asimov
+  refute_excluded "${HOME}/Library/Application Support/Asana/Service Worker"
+  refute_excluded "${HOME}/Library/Application Support/Asana/Service Worker/Database"
+}
+
+@test "app caches: a cache matched at two depths is excluded once" {
+  create_app_support_dir "Foo/Caches/Code Cache"
+  enable_app_caches
+  run_asimov
+  assert_excluded "${HOME}/Library/Application Support/Foo/Caches"
+  [[ "$(count_exclusions)" -eq 1 ]]
+}
+
+@test "app caches: dry run excludes nothing" {
+  create_app_support_dir "Spotify/PersistentCache"
+  enable_app_caches
+  run_asimov --dry-run
+  [[ "$output" == *"Would exclude: ${HOME}/Library/Application Support/Spotify/PersistentCache"* ]]
+  [[ "$(count_exclusions)" -eq 0 ]]
+}

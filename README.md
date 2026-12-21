@@ -294,6 +294,17 @@ extra   = ~/Library/Application Support/Google/Chrome/*/Service Worker/CacheStor
 
 An `extra` path may contain `*`, `?` or `[...]`, so one line covers every Chrome profile. A glob does not cross a `/`. A path that exists exactly as written is always used as is, so a folder whose name contains `[` keeps working.
 
+### Application caches (opt-in)
+
+Electron apps (Slack, Discord, VS Code, Notion), Chromium browsers (Chrome, Edge, Brave, Arc) and Spotify keep large, re-downloadable caches in `~/Library/Application Support`. Time Machine backs that folder up. macOS excludes `~/Library/Caches`, but these apps do not use it. Opt in to exclude them:
+
+```ini
+[app_caches]
+enabled = true                   # off by default
+```
+
+The list is [`data/app-caches.tsv`](data/app-caches.tsv): HTTP, compiled-JS, GPU and shader caches, service-worker `CacheStorage` and `ScriptCache`, extension and component downloads, on-device browser models, crash dumps, and a few vendor caches such as `Spotify/PersistentCache`. It leaves out folders that hold data with no other copy: service-worker `Database` holds your web-app logins and stays backed up. A generic `Cache` folder is only matched directly inside an app folder.
+
 ### Skip parts of your home directory
 
 Asimov never descends into `~/.Trash` or `~/Library`. Add directories of your own under `[skip_paths]` and they're left alone too - not searched, never excluded:
