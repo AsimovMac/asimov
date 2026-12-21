@@ -1,0 +1,91 @@
+# Application cache entity — caches of non-developer apps, excluded only when the
+# config opts in with `[app_caches] enabled = true`. No sentinel is involved.
+#
+# Only ~/Library/Application Support is listed. Electron and Chromium apps keep
+# their caches there, and Time Machine backs it up. (~/Library/Caches is already
+# excluded by macOS.)
+#
+# Fields (tab-separated):
+#   path    relative to the scan root (the home directory). Never write ~ or an
+#           absolute path: the loader prefixes $ASIMOV_ROOT. May contain a glob
+#           (*, ?, [...]). A glob does not cross a slash, so a name that occurs at
+#           several depths is listed once per depth.
+#   note    free text
+#
+# Never list a generic name such as Cache deeper than one level below an app
+# folder: too likely to hold real data. Never list Service Worker/Database: it
+# holds the worker registrations, and losing it logs you out of web apps.
+#
+# Blank lines and lines starting with # are ignored.
+
+# path	note
+
+# Electron and Chromium HTTP, compiled-JS and GPU caches
+Library/Application Support/*/Cache	Electron HTTP cache
+Library/Application Support/*/Caches	app cache folder
+Library/Application Support/*/Code Cache	compiled-JS cache
+Library/Application Support/*/*/Code Cache	compiled-JS cache
+Library/Application Support/*/*/*/Code Cache	compiled-JS cache
+Library/Application Support/*/GPUCache	GPU cache
+Library/Application Support/*/*/GPUCache	GPU cache
+Library/Application Support/*/*/*/GPUCache	GPU cache
+
+# Shader caches. Chromium writes all four.
+Library/Application Support/*/DawnWebGPUCache	shader cache
+Library/Application Support/*/*/DawnWebGPUCache	shader cache
+Library/Application Support/*/GraphiteDawnCache	shader cache
+Library/Application Support/*/*/GraphiteDawnCache	shader cache
+Library/Application Support/*/GrShaderCache	shader cache
+Library/Application Support/*/*/GrShaderCache	shader cache
+Library/Application Support/*/ShaderCache	shader cache
+Library/Application Support/*/*/ShaderCache	shader cache
+
+# VS Code family (Code, Cursor, VSCodium, Windsurf, ...)
+Library/Application Support/*/CachedData	V8 code cache
+Library/Application Support/*/CachedExtensionVSIXs	re-downloadable .vsix archives
+Library/Application Support/*/WebStorage/*/CacheStorage	service-worker HTTP cache
+
+# Chromium downloads: components, extensions, on-device models, blocklists
+Library/Application Support/*/component_crx_cache	component downloads
+Library/Application Support/*/*/component_crx_cache	component downloads
+Library/Application Support/*/extensions_crx_cache	extension downloads
+Library/Application Support/*/*/extensions_crx_cache	extension downloads
+Library/Application Support/*/OptGuideOnDevice*	on-device model
+Library/Application Support/*/*/OptGuideOnDevice*	on-device model
+Library/Application Support/*/optimization_guide*	on-device model store
+Library/Application Support/*/*/optimization_guide*	on-device model store
+Library/Application Support/*/Safe Browsing	downloaded blocklists
+Library/Application Support/*/*/Safe Browsing	downloaded blocklists
+Library/Application Support/*/WidevineCdm	DRM module, re-downloaded
+Library/Application Support/*/*/WidevineCdm	DRM module, re-downloaded
+
+# Service-worker caches. CacheStorage is an HTTP cache and ScriptCache holds
+# copies of the worker scripts: both refetch from origin.
+Library/Application Support/*/Service Worker/CacheStorage	service-worker HTTP cache
+Library/Application Support/*/*/Service Worker/CacheStorage	service-worker HTTP cache
+Library/Application Support/*/*/*/Service Worker/CacheStorage	service-worker HTTP cache
+Library/Application Support/*/Service Worker/ScriptCache	service-worker script cache
+Library/Application Support/*/*/Service Worker/ScriptCache	service-worker script cache
+Library/Application Support/*/*/*/Service Worker/ScriptCache	service-worker script cache
+
+# Crash dumps awaiting upload, transient blobs, downloaded updates
+Library/Application Support/*/[Cc]rashpad	crash dumps
+Library/Application Support/*/*/[Cc]rashpad	crash dumps
+Library/Application Support/*/Crash Reports	crash dumps
+Library/Application Support/*/blob_storage	Electron blob spool
+Library/Application Support/*/*/blob_storage	Electron blob spool
+Library/Application Support/*/update-cache	downloaded app updates (Signal, Slack, Discord)
+
+# Vendor caches that follow no shared convention
+Library/Application Support/Spotify/PersistentCache	offline audio, refetched on demand
+Library/Application Support/Google/GoogleUpdater/crx_cache	updater downloads
+Library/Application Support/Google/DriveFS/cef_cache	Drive web view cache
+Library/Application Support/Notion/notionAssetCache-v2	asset cache
+Library/Application Support/Steam/appcache	app metadata cache
+Library/Application Support/Steam/config/htmlcache	web view cache
+Library/Application Support/Setapp/*/SetappIcons/*ImageCache*	icon cache
+Library/Application Support/SketchUp*/WebCache-*	web view cache
+Library/Application Support/Arc/SidebarItemsFaviconCache	favicon cache
+Library/Application Support/Arc/ArchiveItemsFaviconCache	favicon cache
+Library/Application Support/Arc/ArchiveSnapshotCache	snapshot cache
+Library/Application Support/Arc/BoostsImageCache	image cache

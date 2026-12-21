@@ -108,6 +108,32 @@ data_rows() {
     return 1
   }
 }
+# =============================================================================
+# app-caches.tsv
+# =============================================================================
+
+@test "app-caches.tsv: every row has a path and a note" {
+  local bad
+  bad="$(data_rows app-caches.tsv | awk -F'\t' 'NF < 2 || $1 == "" || $2 == ""')"
+  [[ -z "$bad" ]] || { echo "Rows missing a field:" >&2; echo "$bad" >&2; return 1; }
+}
+
+@test "app-caches.tsv: paths are relative to the root, never absolute or ~" {
+  local bad
+  bad="$(data_rows app-caches.tsv | awk -F'\t' '$1 ~ /^[\/~]/ || $1 ~ /\$/')"
+  [[ -z "$bad" ]] || { echo "Absolute paths:" >&2; echo "$bad" >&2; return 1; }
+}
+
+@test "app-caches.tsv: no duplicate paths" {
+  local dupes
+  dupes="$(data_rows app-caches.tsv | awk -F'\t' '{print $1}' | sort | uniq -d)"
+  [[ -z "$dupes" ]] || { echo "Duplicate paths:" >&2; echo "$dupes" >&2; return 1; }
+}
+
+@test "app-caches.tsv: never lists the service-worker Database (it holds logins)" {
+  ! data_rows app-caches.tsv | cut -f1 | grep -q 'Service Worker/Database'
+}
+
 
 # =============================================================================
 # skip-paths.tsv
@@ -163,7 +189,7 @@ data_rows() {
 @test "a sentinel added to the data file is honoured without touching any script" {
   local custom="${TEST_TEMP_DIR}/custom-data"
   mkdir -p "$custom"
-  cp "$(data_dir)/fixed-dirs.tsv" "$(data_dir)/skip-paths.tsv" "$custom/"
+  cp "$(data_dir)/fixed-dirs.tsv" "$(data_dir)/app-caches.tsv" "$(data_dir)/skip-paths.tsv" "$custom/"
   printf 'widgets\twidget.toml\twidgetlang\tinvented for this test\n' > "${custom}/sentinels.tsv"
 
   create_project "Code/Widget-Project" "widget.toml" "widgets"

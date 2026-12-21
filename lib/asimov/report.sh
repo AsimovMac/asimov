@@ -13,7 +13,9 @@ print_usage() {
     printf 'Commands:\n'
     printf '  prune              Report Time Machine exclusions whose directory no longer\n'
     printf '                     exists, and compact Asimov'\''s own cache. Read-only:\n'
-    printf '                     it prints the removal command rather than running it\n'
+    printf '                     it prints the removal command rather than running it.\n'
+    printf '                     With [app_caches] off, it also lists app caches that\n'
+    printf '                     are still excluded\n'
     printf '  doctor             Check this install for problems: a shadowed binary, a\n'
     printf '                     leftover schedule, an unreadable cache, a bad config.\n'
     printf '                     Read-only; exits 1 if it finds anything\n'
@@ -38,6 +40,12 @@ print_usage() {
     printf '\n'
     printf '  [scan]\n'
     printf '  extra = /private/var/www\n'
+    printf '\n'
+    printf 'To also exclude application caches (Electron apps, Chromium browsers, Spotify)\n'
+    printf 'kept in ~/Library/Application Support, opt in with:\n'
+    printf '\n'
+    printf '  [app_caches]\n'
+    printf '  enabled = true\n'
 }
 
 # Format a size in KB as human-readable string (e.g. 1.2G, 500M, 42K).

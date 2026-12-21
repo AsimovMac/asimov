@@ -74,6 +74,16 @@ cmd_scan() {
 
     build_excluded_cache
 
+    # Resolve the configured extra fixed dirs once, before the scan: layer 2 of
+    # exclude_paths_from_stdin compares candidates against real directories.
+    ASIMOV_RESOLVED_EXTRA_FIXED_DIRS=()
+    local entry dir
+    for entry in ${ASIMOV_CONFIG_EXTRA_FIXED_DIRS[@]+"${ASIMOV_CONFIG_EXTRA_FIXED_DIRS[@]}"}; do
+        while IFS= read -r dir; do
+            ASIMOV_RESOLVED_EXTRA_FIXED_DIRS+=("$dir")
+        done < <(expand_fixed_dir "$entry")
+    done
+
     # Cache is read when the cache file exists and reads aren't disabled
     # (--no-read-cache / --full-scan / --no-cache force a full scan).
     if [[ -z "$ASIMOV_NO_READ_CACHE" ]] && cache_readable "$ASIMOV_PATH_CACHE"; then
@@ -87,9 +97,14 @@ cmd_scan() {
     if [[ "$ASIMOV_CONFIG_FIXED_DIRS_ENABLED" == "true" ]]; then
         exclude_existing_dirs '💾 Excluding known cache directories…' "${ASIMOV_FIXED_DIRS[@]}"
     fi
-    if [[ ${#ASIMOV_CONFIG_EXTRA_FIXED_DIRS[@]} -gt 0 ]]; then
+    # App caches are opt-in via config. They live under ~/Library, which find and
+    # Spotlight skip, so they need no place in layer 2 of exclude_paths_from_stdin.
+    if [[ "$ASIMOV_CONFIG_APP_CACHES_ENABLED" == "true" ]]; then
+        exclude_existing_dirs '🧹 Excluding application caches…' "${ASIMOV_APP_CACHE_DIRS[@]}"
+    fi
+    if [[ ${#ASIMOV_RESOLVED_EXTRA_FIXED_DIRS[@]} -gt 0 ]]; then
         exclude_existing_dirs '⚙️  Excluding user-configured directories…' \
-            "${ASIMOV_CONFIG_EXTRA_FIXED_DIRS[@]}"
+            "${ASIMOV_RESOLVED_EXTRA_FIXED_DIRS[@]}"
     fi
 
     verbose_timing "All exclusions processed"
