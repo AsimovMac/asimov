@@ -90,6 +90,27 @@ load test_helper
   assert_cached "${HOME}/Code/New-Project/target"
 }
 
+@test "incremental discovery matches glob sentinels, also under a glob-like parent" {
+  create_project "Code/Existing-Project" "package.json" "node_modules"
+  run_asimov
+  assert_cached "${HOME}/Code/Existing-Project/node_modules"
+
+  create_project "Code/App" "App.xcodeproj" "DerivedData"
+  create_project "Code/[x]*Odd" "Odd.csproj" "obj"
+  mkdir -p "${HOME}/Code/NoProj/DerivedData"
+
+  ASIMOV_TEST_MDFIND_SENTINEL_RESULTS="${TEST_TEMP_DIR}/.mdfind_sentinel_results"
+  export ASIMOV_TEST_MDFIND_SENTINEL_RESULTS
+  printf '%s\n' "${HOME}/Code/App/DerivedData" "${HOME}/Code/[x]*Odd/obj" \
+    "${HOME}/Code/NoProj/DerivedData" > "$ASIMOV_TEST_MDFIND_SENTINEL_RESULTS"
+
+  run_asimov
+  [[ "$status" -eq 0 ]]
+  assert_excluded "${HOME}/Code/App/DerivedData"
+  assert_excluded "${HOME}/Code/[x]*Odd/obj"
+  refute_excluded "${HOME}/Code/NoProj/DerivedData"
+}
+
 @test "mdfind candidates without sentinel are skipped on second run" {
   create_project "Code/Existing-Project" "package.json" "node_modules"
 
