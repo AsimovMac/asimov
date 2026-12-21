@@ -45,6 +45,22 @@ read_sticky_exclusions() {
         | grep -v '^$' || true
 }
 
+# With [app_caches] off, print the app-cache folders Time Machine still excludes,
+# one per line: a run with it on excluded them, and turning it off undoes nothing.
+leftover_app_cache_exclusions() {
+    [[ "$ASIMOV_CONFIG_APP_CACHES_ENABLED" == "true" ]] && return 0
+    load_app_caches
+
+    local entry dir
+    for entry in "${ASIMOV_APP_CACHE_DIRS[@]}"; do
+        expand_fixed_dir "$entry"
+    done | sort -u | dedup_nested_paths | while IFS= read -r dir; do
+        if tmutil isexcluded "$dir" 2>/dev/null | grep -Fq '[Excluded]'; then
+            printf '%s\n' "$dir"
+        fi
+    done
+}
+
 cmd_prune() {
     local raw expanded sticky_total=0
     local stale_paths="" stale_count=0
@@ -58,10 +74,11 @@ cmd_prune() {
         fi
     done < <(read_sticky_exclusions)
 
-    local cache_dropped
+    local cache_dropped app_leftovers=""
     cache_dropped="$(prune_path_cache)"
 
     [[ -n "$ASIMOV_QUIET" ]] && return 0
+    app_leftovers="$(leftover_app_cache_exclusions)"
 
     if [[ "$stale_count" -gt 0 ]]; then
         printf '\n%sStale Time Machine exclusions (%s):%s\n' \
@@ -81,6 +98,17 @@ cmd_prune() {
     else
         printf '\n%s✓%s No sticky Time Machine exclusions are set on this Mac.\n' \
             "$ASIMOV_COLOR_SUCCESS" "$ASIMOV_COLOR_RESET"
+    fi
+
+    if [[ -n "$app_leftovers" ]]; then
+        printf '\n%sApp caches still excluded (%s):%s\n' \
+            "$ASIMOV_COLOR_INFO" "$(printf '%s\n' "$app_leftovers" | wc -l | tr -d ' ')" "$ASIMOV_COLOR_RESET"
+        printf '%s\n' "$app_leftovers" | sed 's/^/  /'
+        printf '\n[app_caches] is off, but a run with it on excluded these. To back them up again:\n\n'
+        printf '%s\n' "$app_leftovers" | while IFS= read -r raw; do
+            printf '  tmutil removeexclusion %q\n' "$raw"
+        done
+        printf '\n'
     fi
 
     if [[ "$cache_dropped" -gt 0 ]]; then

@@ -1239,3 +1239,37 @@ enabled = false"
   [[ "$output" == *"Would exclude: ${HOME}/Library/Application Support/Spotify/PersistentCache"* ]]
   [[ "$(count_exclusions)" -eq 0 ]]
 }
+
+@test "prune lists app caches still excluded once [app_caches] is off" {
+  create_app_support_dir "Spotify/PersistentCache"
+  create_app_support_dir "discord/Cache"
+  enable_app_caches
+  run_asimov
+  assert_excluded "${HOME}/Library/Application Support/Spotify/PersistentCache"
+
+  write_config "[app_caches]
+enabled = false"
+  run_asimov prune
+
+  [[ "$status" -eq 0 ]]
+  [[ "$output" == *"App caches still excluded (2)"* ]]
+  [[ "$output" == *"tmutil removeexclusion ${HOME}/Library/Application\\ Support/Spotify/PersistentCache"* ]]
+  # Read-only: the exclusions are still there.
+  assert_excluded "${HOME}/Library/Application Support/Spotify/PersistentCache"
+}
+
+@test "prune does not list app caches while [app_caches] is on" {
+  create_app_support_dir "Spotify/PersistentCache"
+  enable_app_caches
+  run_asimov
+  run_asimov prune
+  [[ "$status" -eq 0 ]]
+  [[ "$output" != *"App caches still excluded"* ]]
+}
+
+@test "prune does not list app-cache folders that were never excluded" {
+  create_app_support_dir "Spotify/PersistentCache"
+  run_asimov prune
+  [[ "$status" -eq 0 ]]
+  [[ "$output" != *"App caches still excluded"* ]]
+}

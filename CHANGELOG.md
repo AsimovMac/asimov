@@ -26,6 +26,8 @@ This project adheres to [Semantic Versioning](http://semver.org/).
   ([#109](https://github.com/AsimovMac/asimov/pull/109),
   [#110](https://github.com/AsimovMac/asimov/pull/110),
   [#146](https://github.com/AsimovMac/asimov/issues/146)).
+- `asimov prune` lists app-cache folders that are still excluded once `[app_caches]` is
+  off, with the `tmutil removeexclusion` command for each.
 - `asimov doctor` accepts the `[app_caches]` section and reports an `enabled` value other
   than `true` or `false`.
 
