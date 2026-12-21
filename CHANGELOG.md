@@ -25,6 +25,9 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 
 ### Fixed
 
+- A run could hang forever when macOS handed out small pipe buffers: a here-string carrying
+  every new path was written into a pipe the same process only read afterwards. Thanks
+  @dyankov91 for the diagnosis ([#138](https://github.com/AsimovMac/asimov/issues/138)).
 - `asimov doctor` now flags a schedule that runs as root from `/Library/LaunchDaemons`
   (`sudo brew services start asimov`) and prints the steps to move it to your user
   ([#145](https://github.com/AsimovMac/asimov/issues/145)).
