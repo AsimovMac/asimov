@@ -142,6 +142,18 @@ require_non_root() {
   [[ "$output" == *"no longer exists"* ]]
 }
 
+@test "doctor flags a ProgramArguments plist whose program no longer exists" {
+  write_launch_agent_with_args "sh.brew.asimov" "/opt/homebrew/Cellar/asimov/0.3.0/bin/asimov"
+  set_loaded_agents "sh.brew.asimov"
+
+  run_asimov doctor
+
+  [[ "$status" -eq 1 ]]
+  [[ "$output" == *"sh.brew.asimov"* ]]
+  [[ "$output" == *"/opt/homebrew/Cellar/asimov/0.3.0/bin/asimov"* ]]
+  [[ "$output" == *"no longer exists"* ]]
+}
+
 @test "doctor flags two schedules running at once" {
   write_launch_agent "com.stevegrunwell.asimov" "$(command -v bash)"
   write_launch_agent "com.django23.asimov" "$(command -v bash)"
