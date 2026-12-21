@@ -57,6 +57,9 @@ msg_hint() {
 # (tmutil addexclusion -p). Overridable so tests can point at a fixture.
 readonly ASIMOV_TM_PLIST="${ASIMOV_TM_PLIST:-/Library/Preferences/com.apple.TimeMachine.plist}"
 
+# Spotlight's Privacy list (`asimov spotlight`). Root-only. Overridable for tests.
+readonly ASIMOV_SPOTLIGHT_PLIST="${ASIMOV_SPOTLIGHT_PLIST:-/System/Volumes/Data/.Spotlight-V100/VolumeConfiguration.plist}"
+
 # Print a dim timestamped debug line when --verbose is set.
 # Uses bash's built-in $SECONDS variable (auto-increments from 0 at script start).
 # Output goes to stderr so it stays visible even when stdout is redirected
@@ -110,5 +113,6 @@ init_root_paths() {
     readonly ASIMOV_FAILED_STATE="${ASIMOV_CACHE_DIR}/failed"
     readonly ASIMOV_MDFIND_SEEN="${ASIMOV_CACHE_DIR}/mdfind_seen"
     readonly ASIMOV_PATH_CACHE="${ASIMOV_CACHE_DIR}/paths"
+    readonly ASIMOV_SPOTLIGHT_STATE="${ASIMOV_CACHE_DIR}/spotlight_applied"
     readonly ASIMOV_CONFIG_FILE="${ASIMOV_ROOT}/.config/asimov/config"
 }

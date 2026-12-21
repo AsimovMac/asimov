@@ -75,7 +75,7 @@ ensure_cache_dir() {
             # only the directory (as this did before) left root-owned files behind
             # that broke the following user run outright — issue #122.
             touch "$ASIMOV_EXCLUDED_STATE" "$ASIMOV_FAILED_STATE" \
-                  "$ASIMOV_MDFIND_SEEN" "$ASIMOV_PATH_CACHE" 2>/dev/null || true
+                  "$ASIMOV_MDFIND_SEEN" "$ASIMOV_PATH_CACHE" "$ASIMOV_SPOTLIGHT_STATE" 2>/dev/null || true
             chown -R "$console_user" "$ASIMOV_CACHE_DIR" 2>/dev/null || true
         fi
     fi

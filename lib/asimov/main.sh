@@ -13,6 +13,7 @@ parse_args() {
     ASIMOV_NO_READ_CACHE=
     ASIMOV_NO_WRITE_CACHE=
     ASIMOV_SCAN_DIR=
+    ASIMOV_REMOVE=
     ASIMOV_COMMAND=scan
 
     # Subcommands are recognised only as the first argument, so that a directory
@@ -20,6 +21,7 @@ parse_args() {
     case "${1:-}" in
         prune)  ASIMOV_COMMAND=prune;  shift ;;
         doctor) ASIMOV_COMMAND=doctor; shift ;;
+        spotlight) ASIMOV_COMMAND=spotlight; shift ;;
     esac
 
     local arg
@@ -33,6 +35,7 @@ parse_args() {
             # back-compat aliases: --full-scan = --no-read-cache; --no-cache = both.
             --no-read-cache)  ASIMOV_NO_READ_CACHE=1 ;;
             --no-write-cache) ASIMOV_NO_WRITE_CACHE=1 ;;
+            --remove)         ASIMOV_REMOVE=1 ;;
             --full-scan)  ASIMOV_NO_READ_CACHE=1 ;;
             --no-cache)   ASIMOV_NO_READ_CACHE=1; ASIMOV_NO_WRITE_CACHE=1 ;;
             --help)       print_usage; exit 0 ;;
@@ -198,9 +201,15 @@ asimov_main() {
         ASIMOV_NO_READ_CACHE=1
     fi
 
+    if [[ -n "$ASIMOV_REMOVE" && "$ASIMOV_COMMAND" != spotlight ]]; then
+        msg_error "asimov: --remove applies to 'asimov spotlight' only"
+        exit 1
+    fi
+
     case "$ASIMOV_COMMAND" in
         prune)  cmd_prune;  exit 0 ;;
         doctor) cmd_doctor; exit $? ;;
+        spotlight) cmd_spotlight; exit $? ;;
         scan)   cmd_scan;   exit 0 ;;
     esac
 }

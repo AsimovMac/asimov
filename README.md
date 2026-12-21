@@ -134,6 +134,7 @@ If `mdfind` doesn't list your projects, the run isn't reaching them. The two usu
 asimov [--dry-run] [--verbose] [--quiet] [--stats] [--no-read-cache] [--no-write-cache] [--help] [--version] [directory]
 asimov prune  [--quiet]
 asimov doctor [--quiet]
+sudo asimov spotlight [--dry-run] [--remove]
 ```
 
 
@@ -228,6 +229,20 @@ Time Machine
 It covers five things: which `asimov` your shell actually runs, whether a schedule is installed and loaded, whether the cache is readable and writable by you, whether the config parses, and whether `tmutil` can read exclusions at all (it can't without Full Disk Access).
 
 `doctor` is **read-only** — it prints the fix rather than applying it — and it never executes another `asimov` binary it finds, reading versions out of the file instead. It exits `1` if it finds anything, so it's safe to use in a script.
+
+### `asimov spotlight`
+
+Excludes the dependency directories in Asimov's cache from Spotlight indexing, so `mdfind` and Spotlight search stop returning `node_modules` noise. It is independent of Time Machine exclusion: a directory can be excluded from either, both, or neither.
+
+```sh
+sudo asimov spotlight            # read the cache, update the Privacy list
+sudo asimov spotlight --dry-run  # preview; needs no sudo
+sudo asimov spotlight --remove   # undo only what Asimov added
+```
+
+Spotlight's Privacy list is a system plist that only root can read or write, which is why this is its own command: a scan never needs `sudo`, and the schedule never runs it. Run a scan first so the cache is current, then run `sudo asimov spotlight` whenever you want new directories picked up.
+
+Before writing, Asimov copies `VolumeConfiguration.plist` to `~/.cache/asimov/spotlight-VolumeConfiguration.plist.bak`, skips paths already in the list, and restarts Spotlight's metadata server (`mds`) only when something changed. Every path it adds is recorded, and `--remove` deletes exactly those entries and nothing you added yourself.
 
 ## Schedule
 
