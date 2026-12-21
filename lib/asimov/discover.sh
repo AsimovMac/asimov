@@ -139,10 +139,11 @@ discover_new_paths_via_mdfind() {
             if [[ "$sentinel_name" == *'*'* ]]; then
                 # In-process glob instead of a subshell + ls per candidate. The
                 # quoted parent is literal; an unmatched glob stays as the pattern,
-                # which then fails -e, the same as `ls -d` failing.
+                # which then fails -e, the same as `ls -d` failing. -L keeps a
+                # dangling symlink as a match, as `ls -d` did.
                 # shellcheck disable=SC2206
                 matches=( "$parent_dir"/$sentinel_name )
-                if [[ -e "${matches[0]}" ]]; then
+                if [[ -e "${matches[0]}" || -L "${matches[0]}" ]]; then
                     sentinel_found=true
                     break
                 fi
