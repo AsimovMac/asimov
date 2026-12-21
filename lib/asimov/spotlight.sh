@@ -148,7 +148,7 @@ spotlight_print_list() {
 
 # Add the cached candidates that Spotlight doesn't already exclude.
 spotlight_add() {
-    local plist="$ASIMOV_SPOTLIGHT_PLIST" candidates existing="" pending="" path count backup
+    local plist="$ASIMOV_SPOTLIGHT_PLIST" candidates existing="" pending="" path count backup approximate=
     candidates="$(spotlight_candidates)"
     if [[ -z "$candidates" ]]; then
         printf 'No dependency directories in the cache. Run asimov first, then try again.\n'
@@ -161,6 +161,7 @@ spotlight_add() {
         existing="$(spotlight_plist_entries "$plist")"
     else
         existing="$(spotlight_recorded)"
+        approximate=1
     fi
     while IFS= read -r path; do
         [[ -n "$path" ]] || continue
@@ -178,6 +179,11 @@ spotlight_add() {
     if [[ -n "$ASIMOV_DRY_RUN" ]]; then
         printf '%s directories would be excluded from Spotlight:\n' "$count"
         spotlight_print_list "$pending"
+        if [[ -n "$approximate" ]]; then
+            printf '\nWithout sudo this is only an approximation: Asimov cannot read the Spotlight list,\n'
+            printf 'so it only knows what it added itself and may list directories that are already\n'
+            printf 'excluded. Run `sudo asimov spotlight --dry-run` for the exact list.\n'
+        fi
         printf '\nRun `sudo asimov spotlight` to apply.\n'
         return 0
     fi

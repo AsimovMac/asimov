@@ -192,3 +192,14 @@ load_spotlight_functions() {
   [[ "$SPOTLIGHT_FAILED" -eq 1 ]]
   [[ "$(cat "$state")" == "/Users/x/A/node_modules" ]]
 }
+
+@test "spotlight --dry-run without root says the preview is an approximation" {
+  create_project "Code/My-Project" "package.json" "node_modules"
+  run_asimov --quiet
+  plist="$(write_spotlight_fixture)"
+  chmod 000 "$plist"
+  run_asimov spotlight --dry-run
+  chmod 600 "$plist"
+  [[ "$output" == *"only an approximation"* ]]
+  [[ "$output" == *"sudo asimov spotlight --dry-run"* ]]
+}
