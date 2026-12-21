@@ -90,22 +90,32 @@ build_find_skip_params() {
     done
 }
 
-# Build the find clause matching one directory/sentinel pair, appending it to
-# find_parameters_vendor.
+# Build the find clause matching one directory name, appending it to
+# find_parameters_vendor. The remaining args are every active sentinel for that
+# name. All of them are checked by one -execdir, so a directory named `target`
+# (six sentinels) costs one process instead of six.
 #
-# A glob sentinel is handed to `sh -c` as a positional arg ($1), never
-# interpolated into the script body, so a crafted sentinel (from the data file or
-# from user config) cannot inject shell commands. $1 is intentionally unquoted so
-# the inner sh glob-expands the pattern; its value is never re-parsed as shell code.
+# A sentinel is handed to `sh -c` as a positional arg, never interpolated into the
+# script body, so a crafted sentinel (from the data file or from user config)
+# cannot inject shell commands. Only a sentinel containing `*` is glob-expanded
+# (unquoted $s); its value is never re-parsed as shell code.
 append_find_vendor_clause() {
-    local dir_name="$1" sentinel_name="$2"
+    local dir_name="$1"
+    shift
     local -a sentinel_check
 
-    if [[ "$sentinel_name" == *'*'* ]]; then
-        # shellcheck disable=SC2016,SC2086
-        sentinel_check=( -execdir sh -c 'ls -d -- $1 >/dev/null 2>&1' _ "${sentinel_name}" \; )
+    if [[ $# -eq 1 && "$1" != *'*'* ]]; then
+        sentinel_check=( -execdir test -e "$1" \; )
     else
-        sentinel_check=( -execdir test -e "${sentinel_name}" \; )
+        # shellcheck disable=SC2016
+        sentinel_check=( -execdir sh -c '
+            for s; do
+                case $s in
+                    *"*"*) for m in $s; do [ -e "$m" ] && exit 0; done ;;
+                    *) [ -e "$s" ] && exit 0 ;;
+                esac
+            done
+            exit 1' _ "$@" \; )
     fi
 
     find_parameters_vendor+=( -or \( \
@@ -117,14 +127,28 @@ append_find_vendor_clause() {
     \) )
 }
 
-# Build find parameters for every active directory/sentinel pair.
-# Result is stored in global find_parameters_vendor.
+# Build find parameters for every active directory/sentinel pair, one clause per
+# distinct directory name (first-seen order). Result is stored in global
+# find_parameters_vendor.
 build_find_vendor_params() {
     find_parameters_vendor=()
-    local pair parts
+    local -a names=() sentinels=()
+    local pair parts i
     while IFS= read -r pair; do
         [[ -n "$pair" ]] || continue
         read -ra parts <<< "$pair"
-        append_find_vendor_clause "${parts[0]}" "${parts[1]}"
+        for (( i = 0; i < ${#names[@]}; i++ )); do
+            [[ "${names[$i]}" == "${parts[0]}" ]] && break
+        done
+        names[i]="${parts[0]}"
+        # Sentinels never contain spaces (pairs are space-split), so a
+        # space-joined list round-trips through word splitting below.
+        sentinels[i]="${sentinels[i]:+${sentinels[i]} }${parts[1]}"
     done < <(sentinel_active_pairs)
+
+    local -a group
+    for (( i = 0; i < ${#names[@]}; i++ )); do
+        read -ra group <<< "${sentinels[$i]}"
+        append_find_vendor_clause "${names[$i]}" "${group[@]}"
+    done
 }

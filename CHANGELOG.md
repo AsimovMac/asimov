@@ -20,6 +20,10 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 
 ### Changed
 
+- Full scans start one process per matching directory instead of one per sentinel, so a
+  folder named `target`, `build` or `bin` is checked once. About 2x faster on a synthetic
+  home with 200 projects.
+
 ### Fixed
 
 - `asimov doctor` now recognizes the scheduled launch agent created by modern Homebrew services
