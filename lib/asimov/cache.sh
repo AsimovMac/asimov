@@ -19,9 +19,10 @@ ASIMOV_CACHE_WARNED=
 warn_unusable_cache() {
     [[ -n "$ASIMOV_CACHE_WARNED" ]] && return 0
     ASIMOV_CACHE_WARNED=1
-    printf '! %s is not %s — continuing without the cache.\n' "$1" "$2" >&2
-    printf '  This usually means a previous run as root left root-owned files behind.\n' >&2
-    printf '  To reset it:\n\n    rm -rf %s\n\n' "$ASIMOV_CACHE_DIR" >&2
+    msg_warn "$1 is not $2 — continuing without the cache."
+    msg_hint "This usually means a previous run as root left root-owned files behind."
+    msg_hint "To reset it:"
+    printf '\n    rm -rf %s\n\n' "$ASIMOV_CACHE_DIR" >&2
     return 0
 }
 
@@ -224,9 +225,8 @@ verified_excluded_state() {
         | xargs -0 tmutil isexcluded 2>/dev/null | grep '^\[' | cut -d ']' -f1 || true)"
     if [[ -z "$statuses" \
         || "$(printf '%s\n' "$statuses" | wc -l)" -ne "$(printf '%s\n' "$paths" | wc -l)" ]]; then
-        printf '! Could not check %s with tmutil isexcluded — trusting it as is.\n' \
-            "$ASIMOV_EXCLUDED_STATE" >&2
-        printf '  If this keeps happening, rebuild it with: asimov --no-read-cache\n' >&2
+        msg_warn "Could not check ${ASIMOV_EXCLUDED_STATE} with tmutil isexcluded — trusting it as is."
+        msg_hint "If this keeps happening, rebuild it with: asimov --no-read-cache"
         printf '%s\n' "$paths"
         return 0
     fi

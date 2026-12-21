@@ -20,6 +20,9 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 
 ### Changed
 
+- Errors and warnings now start with a marker (red `✗`, yellow `⚠`), and their colours follow
+  whether stderr is a terminal, not stdout. The message text is unchanged.
+
 ### Fixed
 
 - `asimov doctor` now recognizes the scheduled launch agent created by modern Homebrew services
