@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help test test-system-bash lint check bench bench-home install uninstall exclusions version prep-release release release-beta verify-release
+.PHONY: help test test-system-bash lint check install uninstall exclusions version prep-release release release-beta verify-release
 
 # Which GitHub repo + git remote releases target. Defaults to the project's home
 # (AsimovMac/asimov). Pinning GH_REPO to $(REPO) stops another configured remote
@@ -39,30 +39,10 @@ test-system-bash: ## Run Bats tests under the macOS system bash (3.2), as shippe
 
 lint: ## Run Shellcheck on all shell scripts
 	@shellcheck -x --source-path=. bin/asimov
-	@shellcheck scripts/install.sh scripts/install-remote.sh scripts/uninstall.sh scripts/prep-release.sh scripts/test.sh tests/test_helper.bash tests/bin/run-tests.sh tests/bin/tmutil tests/bin/mdfind tests/bin/launchctl
+	@shellcheck scripts/install.sh scripts/install-remote.sh scripts/uninstall.sh scripts/prep-release.sh scripts/test.sh tests/test_helper.bash tests/bin/tmutil tests/bin/mdfind tests/bin/launchctl
 	@shellcheck -S warning tests/*.bats
 
 check: test lint ## Run tests and linting
-
-## bench: Compare dry-run scan timing: current vs v0.4.2, against tests/fixture
-bench:
-	@git show v0.4.2:asimov > /tmp/asimov-v042 && chmod +x /tmp/asimov-v042
-	@echo "=== v0.4.2 (HOME=tests/fixture) ==="
-	@bash -c 'time HOME="$(CURDIR)/tests/fixture" /tmp/asimov-v042 --dry-run'
-	@echo ""
-	@echo "=== v0.5.x (directory=tests/fixture) ==="
-	@bash -c 'time HOME="$(CURDIR)/tests/fixture" ./bin/asimov --dry-run "$(CURDIR)/tests/fixture"'
-	@rm -f /tmp/asimov-v042
-
-## bench-home: Compare dry-run scan timing: current vs v0.4.2, against real home directory
-bench-home:
-	@git show v0.4.2:asimov > /tmp/asimov-v042 && chmod +x /tmp/asimov-v042
-	@echo "=== v0.4.2 (full home) ==="
-	@bash -c 'time /tmp/asimov-v042 --dry-run'
-	@echo ""
-	@echo "=== v0.5.x (full home) ==="
-	@bash -c 'time ./bin/asimov --dry-run'
-	@rm -f /tmp/asimov-v042
 
 
 ## —————————— 📦 Installation ——————————————————————————————————
