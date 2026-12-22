@@ -11,7 +11,10 @@
 # Blank lines and lines starting with # are ignored.
 
 # path	tool	note
+.bun/install/cache	bun	package cache
 .cache	xdg	XDG cache directory
+.cargo/git	cargo	git dependencies
+.cargo/registry	cargo	crate downloads and sources
 .gradle/caches	gradle	download cache
 .gradle/wrapper	gradle	wrapper distributions
 .kube/cache	kubernetes	API cache
@@ -19,5 +22,10 @@
 .m2/repository	maven	local repository
 .npm/_cacache	npm	content-addressable cache
 .nuget/packages	nuget	global packages
+.pub-cache/git	dart	git dependencies
+.pub-cache/hosted	dart	downloaded packages
+.rustup/toolchains	rustup	installed toolchains
 .vagrant.d/boxes	vagrant	base box images
+Library/Android/sdk	android	SDK components
+Library/pnpm/store	pnpm	macOS default store
 go/pkg/mod	go	module cache (0555 inside; exclude as a whole)
