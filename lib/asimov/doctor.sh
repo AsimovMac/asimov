@@ -249,7 +249,7 @@ doctor_check_cache() {
 
     local file owner broken=0 root_owned=0
     for file in "$ASIMOV_EXCLUDED_STATE" "$ASIMOV_FAILED_STATE" \
-                "$ASIMOV_MDFIND_SEEN" "$ASIMOV_PATH_CACHE"; do
+                "$ASIMOV_MDFIND_SEEN" "$ASIMOV_BLIND_SPOTS" "$ASIMOV_PATH_CACHE"; do
         [[ -e "$file" ]] || continue
         if [[ ! -r "$file" || ! -w "$file" ]]; then
             broken=$((broken + 1))

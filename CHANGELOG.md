@@ -53,6 +53,10 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 
 ### Fixed
 
+- Cached runs now find new projects in folders that Spotlight does not index, such as a
+  `~/Code` on its privacy list. Asimov searches those folders directly and checks once a
+  week which ones they are. Thanks @gaboe
+  ([#136](https://github.com/AsimovMac/asimov/pull/136)).
 - A run could hang forever when macOS handed out small pipe buffers: a here-string carrying
   every new path was written into a pipe the same process only read afterwards. Thanks
   @dyankov91 for the diagnosis ([#138](https://github.com/AsimovMac/asimov/issues/138)).

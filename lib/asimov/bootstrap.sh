@@ -124,6 +124,7 @@ init_root_paths() {
     readonly ASIMOV_EXCLUDED_STATE="${ASIMOV_CACHE_DIR}/excluded"
     readonly ASIMOV_FAILED_STATE="${ASIMOV_CACHE_DIR}/failed"
     readonly ASIMOV_MDFIND_SEEN="${ASIMOV_CACHE_DIR}/mdfind_seen"
+    readonly ASIMOV_BLIND_SPOTS="${ASIMOV_CACHE_DIR}/blind_spots"
     readonly ASIMOV_PATH_CACHE="${ASIMOV_CACHE_DIR}/paths"
     readonly ASIMOV_SPOTLIGHT_STATE="${ASIMOV_CACHE_DIR}/spotlight_applied"
     readonly ASIMOV_CONFIG_FILE="${ASIMOV_ROOT}/.config/asimov/config"
