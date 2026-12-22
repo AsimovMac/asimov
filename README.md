@@ -184,7 +184,11 @@ Asimov keeps a cache under `~/.cache/asimov/` so repeat runs are near-instant. T
 - `--no-write-cache` — *"don't touch state."* Uses the fast cache to read, but persists nothing. Handy with `--dry-run`.
 - Both together = a fully stateless run that reads and writes nothing. **`--no-cache` is an alias for this.**
 
-A cached run finds new projects through Spotlight, which can miss some, such as dot-named directories like `.venv` ([#147](https://github.com/AsimovMac/asimov/issues/147)). To make every run a full scan, including the scheduled one, turn cache reads off in the [config file](#configuration). Each run then takes as long as a first run: about half a minute for a typical home folder, against under a second for a cached run. The cache is still written, so you can switch back at any time:
+A cached run finds new projects through Spotlight, which can miss some, such as dot-named directories like `.venv` ([#147](https://github.com/AsimovMac/asimov/issues/147)).
+
+A folder that Spotlight does not index, for example because you added `~/Code` to its privacy list, is searched directly instead, so new projects there are found too. Asimov looks at the folders directly inside your home folder (or scan root) and checks again every week; `--verbose` names the ones it searches. An unindexed folder deeper down still needs a full scan.
+
+To make every run a full scan, including the scheduled one, turn cache reads off in the [config file](#configuration). Each run then takes as long as a first run: about half a minute for a typical home folder, against under a second for a cached run. The cache is still written, so you can switch back at any time:
 
 ```ini
 [cache]

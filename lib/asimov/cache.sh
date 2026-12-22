@@ -2,7 +2,7 @@
 # shellcheck shell=bash
 #
 # Asimov's own state under ~/.cache/asimov: the discovered-path cache, the
-# excluded/failed state files, and the mdfind_seen list.
+# excluded/failed state files, the mdfind_seen list, and the Spotlight blind spots.
 #
 # Every cache file is an optimisation: a run must survive one being unreadable
 # or unwritable rather than aborting. Without the guards below a bare `cat` on an
@@ -75,7 +75,8 @@ ensure_cache_dir() {
             # only the directory (as this did before) left root-owned files behind
             # that broke the following user run outright — issue #122.
             touch "$ASIMOV_EXCLUDED_STATE" "$ASIMOV_FAILED_STATE" \
-                  "$ASIMOV_MDFIND_SEEN" "$ASIMOV_PATH_CACHE" "$ASIMOV_SPOTLIGHT_STATE" 2>/dev/null || true
+                  "$ASIMOV_MDFIND_SEEN" "$ASIMOV_PATH_CACHE" "$ASIMOV_SPOTLIGHT_STATE" \
+                  "$ASIMOV_BLIND_SPOTS" 2>/dev/null || true
             chown -R "$target_user" "$ASIMOV_CACHE_DIR" 2>/dev/null || true
         fi
     fi
