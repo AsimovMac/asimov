@@ -7,7 +7,7 @@
 [![Stars](https://img.shields.io/github/stars/AsimovMac/asimov?style=flat)](https://github.com/AsimovMac/asimov/stargazers)
 [![macOS 14+](https://img.shields.io/badge/macOS-14%2B-blue?logo=apple&logoColor=white)](https://support.apple.com/en-us/HT201250)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE.txt)
-[![Shell: Bash](https://img.shields.io/badge/shell-bash-4EAA25?logo=gnubash&logoColor=white)](asimov)
+[![Shell: Bash](https://img.shields.io/badge/shell-bash-4EAA25?logo=gnubash&logoColor=white)](bin/asimov)
 
 Every Time Machine snapshot copies your `node_modules`, `.venv`, `target`, `DerivedData`; gigabytes of files you can rebuild with one command. With git worktrees and AI coding agents spinning up parallel copies of every project, that waste compounds fast.
 
@@ -107,11 +107,11 @@ A folder can also ask to be left out itself, with a [marker file](#marker-files)
 
 ## What Asimov doesn't do
 
-Asimov sets **Time Machine exclusions** — nothing else. Three things it's often expected to do, and doesn't:
+A scan sets **Time Machine exclusions** and nothing else. Three things it's often expected to do, and doesn't:
 
 | | |
 | --- | --- |
-| **Hide folders from Spotlight** | Spotlight indexing is a separate mechanism. Excluding `node_modules` from Time Machine does not stop it appearing in Spotlight results. Tracked in [#70](https://github.com/AsimovMac/asimov/issues/70) |
+| **Hide folders from Spotlight** | Spotlight indexing is a separate mechanism. Excluding `node_modules` from Time Machine does not stop it appearing in Spotlight results. [`asimov spotlight`](#asimov-spotlight) does that, when you ask for it |
 | **Shrink existing backups** | An exclusion stops a directory being backed up *from now on*. Copies already on the backup disk stay until you delete them or Time Machine ages them out |
 | **Delete anything** | Asimov never removes a file from your Mac. It only sets an attribute on the directory |
 
@@ -121,7 +121,8 @@ Nothing is lost by excluding a dependency directory: it isn't backed up, and aft
 
 ```sh
 asimov --dry-run                                                   # what Asimov would exclude
-sudo mdfind "com_apple_backup_excludeItem = 'com.apple.backupd'"   # what's actually excluded
+asimov list                                                        # what Asimov has excluded
+sudo mdfind "com_apple_backup_excludeItem = 'com.apple.backupd'"   # every exclusion on this Mac
 ```
 
 If `mdfind` doesn't list your projects, the run isn't reaching them. The two usual causes:
@@ -134,6 +135,7 @@ If `mdfind` doesn't list your projects, the run isn't reaching them. The two usu
 
 ```
 asimov [--dry-run] [--verbose] [--quiet] [--stats] [--no-read-cache] [--no-write-cache] [--help] [--version] [directory]
+asimov list   [--quiet]
 asimov prune  [--quiet]
 asimov doctor [--quiet]
 sudo asimov spotlight [--dry-run] [--remove]
@@ -148,6 +150,19 @@ sudo asimov spotlight [--dry-run] [--remove]
 | `--stats`           | Show per-directory sizes and a total-space summary               |
 | `--no-read-cache`   | Ignore cached state; re-discover and re-verify everything, then rebuild the cache |
 | `--no-write-cache`  | Run normally but don't persist any cache updates                 |
+
+### `asimov list`
+
+Shows the directories Asimov keeps out of your backups. It asks Time Machine about each one, so a directory that is no longer excluded is not in the list.
+
+```
+$ asimov list
+/Users/you/Code/api/node_modules
+/Users/you/Code/web/node_modules
+/Users/you/.gradle/caches
+```
+
+The output is only paths, one per line, so you can use it in a script. It needs no `sudo` and scans nothing: run `asimov` first. To see every exclusion on your Mac, Asimov's or not, use the `mdfind` command under [Verifying it worked](#verifying-it-worked).
 
 ### `asimov prune`
 
@@ -180,7 +195,7 @@ Worth knowing why the distinction exists: Time Machine has two kinds of exclusio
 
 So Asimov's own exclusions clean themselves up. Only sticky entries, set by other tools or by hand, can outlive their directory — and nothing else surfaces them.
 
-Asimov keeps a cache under `~/.cache/asimov/` so repeat runs are near-instant. The two flags above control it on independent axes — reading and writing:
+Asimov keeps a cache under `~/.cache/asimov/` so repeat runs take seconds instead of a full scan. The two flags above control it on independent axes — reading and writing:
 
 - `--no-read-cache` — *"rebuild."* Ignores everything cached, re-scans the filesystem, and re-verifies every directory against Time Machine, then writes a fresh cache. **`--full-scan` is an alias.** With a directory (`asimov --full-scan ~/Code`) it scans only that directory and leaves the cached list for the rest as it is.
 - `--no-write-cache` — *"don't touch state."* Uses the fast cache to read, but persists nothing. Handy with `--dry-run`.
@@ -190,7 +205,7 @@ A cached run finds new projects through Spotlight, which can miss some, such as 
 
 A folder that Spotlight does not index, for example because you added `~/Code` to its privacy list, is searched directly instead, so new projects there are found too. Asimov looks at the folders directly inside your home folder (or scan root) and checks again every week; `--verbose` names the ones it searches. An unindexed folder deeper down still needs a full scan.
 
-To make every run a full scan, including the scheduled one, turn cache reads off in the [config file](#configuration). Each run then takes as long as a first run: about half a minute for a typical home folder, against under a second for a cached run. The cache is still written, so you can switch back at any time:
+To make every run a full scan, including the scheduled one, turn cache reads off in the [config file](#configuration). Each run then takes as long as a first run: about half a minute for a typical home folder, against a few seconds for a cached run. The cache is still written, so you can switch back at any time:
 
 ```ini
 [cache]
@@ -232,7 +247,7 @@ Time Machine
 3 problems found.
 ```
 
-It covers five things: which `asimov` your shell actually runs, whether a schedule is installed and loaded, whether the cache is readable and writable by you and the last run left directories it could not exclude, whether the config parses, and whether `tmutil` can read exclusions at all (it can't without Full Disk Access).
+It covers six things: which `asimov` your shell actually runs, whether a schedule is installed and loaded, whether the cache is readable by you and what the last run could not exclude, whether the config parses, whether the data files are complete, and whether `tmutil` can read exclusions at all (it can't without Full Disk Access).
 
 `doctor` is **read-only** — it prints the fix rather than applying it — and it never executes another `asimov` binary it finds, reading versions out of the file instead. It exits `1` if it finds anything, so it's safe to use in a script.
 
@@ -247,6 +262,8 @@ sudo asimov spotlight --remove   # undo only what Asimov added
 ```
 
 Spotlight's Privacy list is a system plist that only root can read or write, which is why this is its own command: a scan never needs `sudo`, and the schedule never runs it. Run a scan first so the cache is current (plain `asimov`: a run on one directory does not fill the cache), then run `sudo asimov spotlight` whenever you want new directories picked up.
+
+Root rights are used for that system plist only. Asimov reads and writes its own files in `~/.cache/asimov` as you, not as root.
 
 Before writing, Asimov copies `VolumeConfiguration.plist` to `~/.cache/asimov/spotlight-VolumeConfiguration.plist.bak`, skips paths already in the list, and restarts Spotlight's metadata server (`mds`) only when something changed. Every path it adds is recorded, and `--remove` deletes exactly those entries and nothing you added yourself.
 
@@ -280,6 +297,10 @@ To start a stopped schedule again:
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.stevegrunwell.asimov.plist   # curl or source install
 make install                                                                             # source install, from the clone
 ```
+
+### Running as root
+
+Asimov does not need root. `sudo asimov`, or a schedule in `/Library/LaunchDaemons`, restarts itself as you: the user who ran `sudo`, or else the user who is logged in. Its files stay yours, and it can only exclude folders that you can write to. For a folder that only root can write to, run `sudo tmutil addexclusion <folder>` yourself. When nobody is logged in, a root schedule scans root's own home. `asimov doctor` shows how to move a root schedule to your user.
 
 ### Folders a scheduled run cannot reach
 
@@ -335,6 +356,8 @@ Want to turn a built-in off? List its exact pair under `disabled`:
 disabled = vendor Gemfile        # stop excluding Ruby's vendor/ directories
 ```
 
+This stops new exclusions. To back up a directory that is excluded already, also run `tmutil removeexclusion <directory>`. The same goes for `[skip_paths]`.
+
 ### Marker files
 
 With marker files on, Asimov excludes any folder that contains one of these files, whatever the folder is called:
@@ -355,7 +378,7 @@ The first run of a new install turns this on, by creating `~/.config/asimov/conf
 enabled = true
 ```
 
-To back a folder up again, delete the marker, run `tmutil removeexclusion <folder>`, then `asimov --full-scan`.
+To back a folder up again, delete the marker and run `tmutil removeexclusion <folder>`.
 
 ### AI agent worktrees
 
@@ -453,13 +476,13 @@ make uninstall
 
 ## Upgrading
 
-See [UPGRADING.md](UPGRADING.md) for migrating from v0.4.x or the original `stevegrunwell/asimov`.
+Run `asimov doctor` after every upgrade. [UPGRADING.md](UPGRADING.md) lists what changes in v0.13.0, and how to come from the original `stevegrunwell/asimov` (v0.3.0) or the `django23/asimov` fork.
 
 ## Credits
 
 Asimov was created by **[Steve Grunwell](https://github.com/stevegrunwell)**, who built and maintained it at `stevegrunwell/asimov` from 2018 through v0.3.0 — the version most people know it by. Thank you, Steve, for the years of work and for [handing it on](https://github.com/AsimovMac/asimov/issues/99) so carefully.
 
-The project now lives at [`AsimovMac/asimov`](https://github.com/AsimovMac/asimov) (the original repo, transferred — the old URL still redirects here), maintained by [@django23](https://github.com/django23). Releases from `v0.4.0` onward add expanded ecosystem coverage, a config file, and the caching that took typical runs from ~75s to ~1–2s.
+The project now lives at [`AsimovMac/asimov`](https://github.com/AsimovMac/asimov) (the original repo, transferred — the old URL still redirects here), maintained by [@django23](https://github.com/django23). Releases from `v0.4.0` onward add expanded ecosystem coverage, a config file, and the caching that took typical runs from over a minute to a few seconds.
 
 Built on the contributions of everyone who filed issues and PRs over the years. Asimov is, and stays, MIT-licensed and community-driven.
 

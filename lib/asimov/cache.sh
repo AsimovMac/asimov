@@ -9,8 +9,9 @@
 # unreadable state file fails under `set -Eeu -o pipefail` and kills the whole
 # run, printing nothing but "Permission denied" (see issue #122).
 #
-# The usual cause is a run as root — `sudo asimov`, or a schedule installed as
-# root — leaving root-owned files behind for the next run as the user.
+# The usual cause is a run as root by v0.12.0 or older, which left root-owned files
+# behind. A root run now works as the user (drop_root). It does not repair such
+# files: the user owns the folder, so the `rm -rf` in the warning clears them.
 
 ASIMOV_CACHE_WARNED=
 
@@ -57,51 +58,73 @@ append_state() {
     return 0
 }
 
-# Create the cache directory, chown to the target user when running as root.
+# Print a state file, read with the user's rights: as root, a symlink to a file the
+# user cannot read must not be followed. Prints nothing when the file is missing,
+# and returns 1 with a warning when it cannot be read.
+read_state() {
+    [[ -f "$1" ]] || return 0
+    as_target_user cat "$1" 2>/dev/null && return 0
+    warn_unusable_cache "$1" "readable"
+    return 1
+}
+
+# Replace a state file with stdin, with the user's rights. The rename also replaces
+# a link, or a root-owned file an older version left, instead of writing through it.
+write_state() {
+    as_target_user /bin/sh -c \
+        'umask 077; rm -f "$1.tmp"; cat > "$1.tmp" && mv -f "$1.tmp" "$1"' sh "$1" 2>/dev/null
+}
+
+# Create the cache directory, as the user it belongs to.
 ensure_cache_dir() {
     if [[ ! -d "$ASIMOV_CACHE_DIR" ]]; then
-        mkdir -p "$ASIMOV_CACHE_DIR" 2>/dev/null || {
+        as_target_user mkdir -p "$ASIMOV_CACHE_DIR" 2>/dev/null || {
             warn_unusable_cache "$ASIMOV_CACHE_DIR" "writable"
             return 0
         }
     fi
-    if [[ "${EUID:-$(id -u)}" -eq 0 ]]; then
-        local target_user
-        target_user="$(asimov_target_user)"
-        if [[ -n "$target_user" && "$target_user" != "root" ]]; then
-            # Create the state files *before* the chown. Appending to an existing
-            # file never changes its owner, so every write later in this root run
-            # lands in a file the target user can still read next time. Chowning
-            # only the directory (as this did before) left root-owned files behind
-            # that broke the following user run outright — issue #122.
-            touch "$ASIMOV_EXCLUDED_STATE" "$ASIMOV_FAILED_STATE" \
-                  "$ASIMOV_PATH_CACHE" "$ASIMOV_SPOTLIGHT_STATE" \
-                  "$ASIMOV_BLIND_SPOTS" 2>/dev/null || true
-            chown -R "$target_user" "$ASIMOV_CACHE_DIR" 2>/dev/null || true
-        fi
-    fi
     return 0
 }
 
-# Read cached paths, filtering to those that still exist as directories
-# and fall under one of the scan dirs. Outputs valid paths to stdout.
+# Print the header line of the path cache.
+path_cache_header() {
+    printf '# asimov path cache — updated %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+}
+
+# Print the paths in the path cache that still exist as directories, and count the
+# others in ASIMOV_CACHE_DROPPED. Callers check cache_readable first.
+existing_cached_paths() {
+    local line
+    ASIMOV_CACHE_DROPPED=0
+    while IFS= read -r line; do
+        [[ -z "$line" || "$line" == '#'* ]] && continue
+        if [[ -d "$line" ]]; then
+            printf '%s\n' "$line"
+        else
+            ASIMOV_CACHE_DROPPED=$((ASIMOV_CACHE_DROPPED + 1))
+        fi
+    done < "$ASIMOV_PATH_CACHE"
+}
+
+# Print the existing cached paths that fall under one of the scan dirs and that a full
+# scan would still exclude. The rules can have changed since a path was cached: a pair
+# in [sentinels] disabled, a new skip path, a sentinel or marker that is gone. Such a
+# path stays in the file, so it counts again when the rule does.
 read_path_cache() {
     cache_readable "$ASIMOV_PATH_CACHE" || return 0
-    local line d in_scope
-    while IFS= read -r line; do
-        # Skip comments and blank lines
-        [[ "$line" =~ ^#  ]] && continue
-        [[ -z "$line" ]] && continue
-        # Must still exist as a directory
-        [[ -d "$line" ]] || continue
-        # Must be under one of the scan dirs
-        in_scope=false
+    load_active_pairs
+    build_find_marker_params
+    local line d name
+    existing_cached_paths | while IFS= read -r line; do
         for d in "${ASIMOV_SCAN_DIRS[@]}"; do
-            if [[ "$line" == "${d}"/* || "$line" == "${d}" ]]; then in_scope=true; break; fi
+            [[ "$line" == "${d}"/* || "$line" == "${d}" ]] || continue
+            printf '%s\n' "$line"
+            for name in "${ASIMOV_MARKER_NAMES[@]}"; do
+                [[ -f "${line}/${name}" ]] && printf '%s\n' "${line}/${name}"
+            done
+            break
         done
-        [[ "$in_scope" == true ]] || continue
-        printf '%s\n' "$line"
-    done < "$ASIMOV_PATH_CACHE"
+    done | filter_by_rules | sort -u
 }
 
 # Initialize the path cache file with a header, truncating any old contents.
@@ -110,7 +133,7 @@ init_path_cache() {
     [[ -n "$ASIMOV_DRY_RUN" || -n "$ASIMOV_NO_WRITE_CACHE" ]] && return 0
     ensure_cache_dir
     cache_writable "$ASIMOV_PATH_CACHE" || return 0
-    printf '# asimov path cache — updated %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" > "$ASIMOV_PATH_CACHE"
+    path_cache_header > "$ASIMOV_PATH_CACHE"
 }
 
 # Append a single path to the cache file. No-op if --dry-run or writes are disabled (--no-write-cache / --no-cache).
@@ -145,26 +168,11 @@ finalize_path_cache() {
 
     ASIMOV_PATH_CACHE_TMP="${ASIMOV_PATH_CACHE}.tmp.$$"
     {
-        printf '# asimov path cache — updated %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
-        # Keep only lines that are existing directories, sorted and deduplicated
-        while IFS= read -r line; do
-            [[ "$line" =~ ^# ]] && continue
-            [[ -z "$line" ]] && continue
-            if [[ -d "$line" ]]; then
-                printf '%s\n' "$line"
-            fi
-        done < "$ASIMOV_PATH_CACHE" | sort -u | dedup_nested_paths
+        path_cache_header
+        existing_cached_paths | sort -u | dedup_nested_paths
     } > "$ASIMOV_PATH_CACHE_TMP"
     mv -f "$ASIMOV_PATH_CACHE_TMP" "$ASIMOV_PATH_CACHE"
     ASIMOV_PATH_CACHE_TMP=""
-
-    if [[ "${EUID:-$(id -u)}" -eq 0 ]]; then
-        local target_user
-        target_user="$(asimov_target_user)"
-        if [[ -n "$target_user" && "$target_user" != "root" ]]; then
-            chown "$target_user" "$ASIMOV_PATH_CACHE" 2>/dev/null || true
-        fi
-    fi
 }
 
 # Drop entries whose directory no longer exists from Asimov's path cache.
@@ -174,39 +182,18 @@ prune_path_cache() {
     cache_readable "$ASIMOV_PATH_CACHE" || { echo 0; return 0; }
     cache_writable "$ASIMOV_PATH_CACHE" || { echo 0; return 0; }
 
-    # A brace group with a redirect runs in the current shell, so the counters
-    # below survive the loop.
-    local tmp line dropped=0
-    tmp="${ASIMOV_PATH_CACHE}.tmp.$$"
+    local tmp="${ASIMOV_PATH_CACHE}.tmp.$$"
+    # A brace group with a redirect runs in the current shell, so the counter
+    # survives it.
     {
-        printf '# asimov path cache — updated %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
-        while IFS= read -r line; do
-            [[ "$line" =~ ^# ]] && continue
-            [[ -z "$line" ]] && continue
-            if [[ -d "$line" ]]; then
-                printf '%s\n' "$line"
-            else
-                dropped=$((dropped + 1))
-            fi
-        done < "$ASIMOV_PATH_CACHE"
+        path_cache_header
+        existing_cached_paths
     } > "$tmp"
 
     mv -f "$tmp" "$ASIMOV_PATH_CACHE"
-    echo "$dropped"
+    echo "$ASIMOV_CACHE_DROPPED"
 }
 
-# Print the excluded-state paths that Time Machine hasn't stopped excluding.
-# A directory that was deleted and recreated, or whose exclusion was removed by
-# hand, is reported [Included] and left out, so it goes back through
-# exclude_paths_from_stdin (issue #139). [UNKNOWN] is kept: a scheduled run gets it
-# for everything inside privacy-protected folders such as ~/Documents.
-#
-# One batched `tmutil isexcluded` call covers every path: ~0.1s to start tmutil,
-# then well under 1ms per path, against ~0.1s per path for a call each. tmutil
-# prints symlinks resolved, so its lines are matched to paths by position. When
-# they don't line up (e.g. tmutil can't read exclusions at all), the state is
-# printed unchecked, as before. Not `-X`: its XML reports a missing path as not
-# excluded, losing [UNKNOWN].
 # Print the Time Machine status of each newline-separated path, one per line and
 # in the same order: "[Excluded", "[Included" or "[UNKNOWN". One batched
 # `tmutil isexcluded` call (xargs splits it only past the argument limit).
@@ -222,6 +209,18 @@ tmutil_statuses() {
     printf '%s\n' "$statuses"
 }
 
+# Print the excluded-state paths that Time Machine hasn't stopped excluding.
+# A directory that was deleted and recreated, or whose exclusion was removed by
+# hand, is reported [Included] and left out, so it goes back through
+# exclude_paths_from_stdin (issue #139). [UNKNOWN] is kept: a scheduled run gets it
+# for everything inside privacy-protected folders such as ~/Documents.
+#
+# One batched `tmutil isexcluded` call covers every path: ~0.1s to start tmutil,
+# then well under 1ms per path, against ~0.1s per path for a call each. tmutil
+# prints symlinks resolved, so its lines are matched to paths by position. When
+# they don't line up (e.g. tmutil can't read exclusions at all), the state is
+# printed unchecked, as before. Not `-X`: its XML reports a missing path as not
+# excluded, losing [UNKNOWN].
 verified_excluded_state() {
     local paths statuses
     paths="$(grep -v '^$' "$ASIMOV_EXCLUDED_STATE" | sort -u || true)"

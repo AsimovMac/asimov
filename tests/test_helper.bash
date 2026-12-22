@@ -92,6 +92,13 @@ refute_excluded() {
   fi
 }
 
+# Assert that exactly these paths were excluded by the mock tmutil, no more and no less.
+assert_only_excluded() {
+  diff <(printf '%s\n' "$@" | sort) <(sort "$ASIMOV_TEST_EXCLUSIONS") >&2 && return 0
+  echo "'<' should be excluded but is not, '>' is excluded but should not be." >&2
+  return 1
+}
+
 # Delete a directory and create it again, as `rm -rf node_modules && npm install`
 # does. Time Machine stores an exclusion as an xattr on the directory itself, so
 # the new directory is no longer excluded; drop it from the mock's database too.

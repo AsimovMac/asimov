@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+#
+# Mock sudo for `sudo -n [-H] -u USER -- CMD…`, as asimov uses it to give up root.
+# Never changes user. Like sudo, it clears the environment.
+#
+# The command runs as "the user", everything outside it as "root". Two folders make
+# that visible to a test, through their permissions:
+#   ASIMOV_TEST_USER_DIR    writable only for the command, so a write as root fails
+#   ASIMOV_TEST_ROOT_ONLY   a file only accessible outside the command
+
+[[ -n "${ASIMOV_TEST_SUDO_LOG:-}" ]] && printf '%s\n' "$*" >> "$ASIMOV_TEST_SUDO_LOG"
+while [[ "$1" != "--" ]]; do shift; done
+shift
+
+unset ASIMOV_LIB ASIMOV_DATA SUDO_USER
+export ASIMOV_TEST_NOT_ROOT=1
+
+[[ -n "${ASIMOV_TEST_USER_DIR:-}" ]] && chmod u+w "$ASIMOV_TEST_USER_DIR"
+[[ -n "${ASIMOV_TEST_ROOT_ONLY:-}" ]] && chmod 000 "$ASIMOV_TEST_ROOT_ONLY"
+status=0
+"$@" || status=$?
+[[ -n "${ASIMOV_TEST_USER_DIR:-}" ]] && chmod u-w "$ASIMOV_TEST_USER_DIR"
+[[ -n "${ASIMOV_TEST_ROOT_ONLY:-}" ]] && chmod 600 "$ASIMOV_TEST_ROOT_ONLY"
+exit "$status"

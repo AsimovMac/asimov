@@ -1,5 +1,68 @@
 # Upgrading Asimov
 
+## To v0.13.0
+
+There is nothing to migrate: your config, cache and schedule keep working. Update, then let
+`doctor` check the result:
+
+```sh
+brew update && brew upgrade asimov   # Homebrew
+curl -fsSL https://raw.githubusercontent.com/AsimovMac/asimov/main/scripts/install-remote.sh | bash   # curl
+git pull && make install             # source, from the clone; repairs the schedule too
+
+asimov doctor
+```
+
+### What changes by itself
+
+- **The first run can take a few minutes longer.** Asimov now notices folders that were
+  deleted and recreated, for example by `npm install`, and excludes them again.
+- **More global caches, if you use `[fixed_dirs] enabled = true`.** The next run also excludes
+  the caches of rustup, Cargo, Dart, pnpm and Bun, and the Android SDK. To choose for
+  yourself, remove `enabled = true` and list the folders you want with `extra`.
+- **A `[fixed_dirs] extra` path can be a pattern.** If it contains `*`, `?` or `[` and does not
+  exist exactly as written, Asimov reads it as a glob.
+- **A run as root works as you.** `sudo asimov`, or a schedule that runs as root, restarts itself
+  as your own user. Folders that only root can write to are no longer excluded. Use
+  `sudo tmutil addexclusion <folder>` for those.
+- **`asimov ~/Code` does not write the cache any more.** If that is the only way you run Asimov,
+  every run is a full scan of that folder. Set `dirs = ~/Code` under `[scan]` in your config and
+  run plain `asimov` to keep it fast.
+- **Errors start with `✗` and warnings with `⚠`.** Only relevant if a script reads them. The
+  text after the marker is the same.
+
+### What `doctor` may tell you now
+
+It lists folders that the last run found but could not exclude. Most are in `~/Desktop`,
+`~/Documents` or `~/Downloads`, which macOS closes off for a scheduled run. Run `asimov` once
+from a terminal with Full Disk Access.
+
+It finds a schedule that runs as root, for example from `sudo brew services start asimov`, and
+prints the commands to move it to your own user.
+
+### New, if you want it
+
+- **Marker files (recommended).** Asimov can leave out every folder with a valid `CACHEDIR.TAG`,
+  which many tools write into their caches, or with a `.nobackup` file that you create. New
+  installs have this on. Yours stays as it was until you add this to `~/.config/asimov/config`:
+
+  ```ini
+  [markers]
+  enabled = true
+  ```
+
+  Then run `asimov --full-scan` once. `asimov --dry-run --full-scan` shows first what would change.
+- `[app_caches] enabled = true` leaves the caches of Electron apps, Chromium browsers and
+  Spotify out of your backups.
+- `[scan] dirs` scans only the folders you list, instead of all of home.
+- `[cache] read = false` makes every run a full scan.
+- `asimov list` shows which folders are kept out of your backups.
+- `sudo asimov spotlight` hides dependency folders from Spotlight. `--remove` undoes it. Run
+  that before you uninstall Asimov, because the Spotlight list stays when Asimov is gone.
+
+An exclusion stays until you remove it, also after you switch an option off. `asimov prune`
+prints the commands for app caches. For any other folder, use `tmutil removeexclusion <folder>`.
+
 ## To v0.10.0 from v0.3.0 (the original `stevegrunwell/asimov`)
 
 Most people upgrading are coming from `0.3.0`, the version Homebrew shipped for years.
@@ -89,9 +152,7 @@ curl -fsSL https://raw.githubusercontent.com/AsimovMac/asimov/main/scripts/insta
 
 Your `~/.config/asimov/config` and `~/.cache/asimov/` are unaffected.
 
-# Upgrading to Asimov v0.5.0
-
-## From v0.4.x (this fork)
+## To v0.5.0 from v0.4.x
 
 v0.5.0 is a breaking release. Here's what changed:
 
@@ -123,35 +184,3 @@ Homebrew users: `brew upgrade` handles this automatically.
 - "Already excluded, skipping" messages are now hidden by default (use `--verbose` to see them).
 - New `--quiet` flag suppresses all output except errors.
 - ANSI colors are disabled when stdout is not a terminal (e.g. launchd logs).
-
-## From stevegrunwell/asimov (original)
-
-Welcome! This fork adds config file support, 30+ new ecosystem patterns, `--dry-run`, `--verbose`, `--quiet`, performance improvements, and daily scheduling via launchd.
-
-### Step 1: Remove the original
-
-```sh
-brew uninstall asimov 2>/dev/null
-# or, if installed manually:
-launchctl unload ~/Library/LaunchAgents/com.stevegrunwell.asimov.plist 2>/dev/null
-rm /usr/local/bin/asimov
-```
-
-### Step 2: Install this fork
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/AsimovMac/asimov/v0.9.0-beta.1/scripts/install-remote.sh \
-  | ASIMOV_REF=v0.9.0-beta.1 bash
-```
-
-### Step 3: (Optional) Enable global cache exclusions
-
-The original asimov did not have this feature. To enable it:
-
-```sh
-mkdir -p ~/.config/asimov
-cat > ~/.config/asimov/config << 'EOF'
-[fixed_dirs]
-enabled = true
-EOF
-```
