@@ -408,12 +408,12 @@ read = true"
   assert_failed "${HOME}/Code/My-Project/vendor"
 }
 
-@test "failed paths are skipped on subsequent runs" {
+@test "a path that failed with a tmutil error is retried on the next run" {
   create_project "Code/Good-Project" "package.json" "node_modules"
   create_project "Code/Bad-Project" "go.mod" "vendor"
 
   # First run: Bad-Project fails
-  ASIMOV_TEST_TMUTIL_FAIL_PATHS="$(mktemp)"
+  ASIMOV_TEST_TMUTIL_FAIL_PATHS="${TEST_TEMP_DIR}/.tmutil_fail_paths"
   export ASIMOV_TEST_TMUTIL_FAIL_PATHS
   echo "${HOME}/Code/Bad-Project/vendor" > "$ASIMOV_TEST_TMUTIL_FAIL_PATHS"
 
@@ -423,11 +423,59 @@ read = true"
   refute_excluded "${HOME}/Code/Bad-Project/vendor"
   assert_failed "${HOME}/Code/Bad-Project/vendor"
 
-  # Second run: Bad-Project should be skipped entirely (not retried)
+  # A preview leaves the record alone
+  run_asimov --dry-run
+  assert_failed "${HOME}/Code/Bad-Project/vendor" || return 1
+
+  # Second run, now with access: a plain run excludes it and forgets the failure
+  unset ASIMOV_TEST_TMUTIL_FAIL_PATHS
   run_asimov
-  [[ "$status" -eq 0 ]]
-  # Should still not be excluded (was never successfully added)
-  refute_excluded "${HOME}/Code/Bad-Project/vendor"
+  [[ "$status" -eq 0 ]] || return 1
+  assert_excluded "${HOME}/Code/Bad-Project/vendor" || return 1
+  refute_failed "${HOME}/Code/Bad-Project/vendor"
+}
+
+@test "read-only paths stay remembered and are skipped on subsequent runs" {
+  [[ "$(id -u)" -ne 0 ]] || skip "chmod-based tests are meaningless as root"
+  create_project "Code/Go-Project" "go.mod" "vendor"
+  chmod 555 "${HOME}/Code/Go-Project/vendor"
+
+  run_asimov
+  [[ "$output" == *"read-only"* ]] || return 1
+  run_asimov
+  [[ "$status" -eq 0 ]] || return 1
+  [[ "$output" != *"read-only"* ]] || return 1
+  assert_failed "${HOME}/Code/Go-Project/vendor"
+}
+
+@test "failed state from an older version is cleaned up and its writable paths retried" {
+  create_project "Documents/My-Project" "package.json" "node_modules"
+  write_path_cache "${HOME}/Documents/My-Project/node_modules"
+  write_failed_state "${HOME}/Documents/My-Project/node_modules" "${HOME}/Code/deleted/vendor"
+
+  run_asimov
+  [[ "$status" -eq 0 ]] || return 1
+  assert_excluded "${HOME}/Documents/My-Project/node_modules" || return 1
+  refute_failed "${HOME}/Documents/My-Project/node_modules" || return 1
+  refute_failed "${HOME}/Code/deleted/vendor"
+}
+
+@test "a path hidden by privacy protection is recorded without the slow tmutil call" {
+  create_project "Documents/My-Project" "package.json" "node_modules"
+  ASIMOV_TEST_TMUTIL_UNKNOWN_PATHS="${TEST_TEMP_DIR}/.tmutil_unknown_paths"
+  export ASIMOV_TEST_TMUTIL_UNKNOWN_PATHS
+  echo "${HOME}/Documents/My-Project/node_modules" > "$ASIMOV_TEST_TMUTIL_UNKNOWN_PATHS"
+
+  log_tmutil_calls
+  run_asimov
+  [[ "$status" -eq 0 ]] || return 1
+  [[ "$output" == *"failed to exclude"* ]] || return 1
+  [[ -z "$(tmutil_calls addexclusion)" ]] || return 1
+  assert_failed "${HOME}/Documents/My-Project/node_modules" || return 1
+
+  unset ASIMOV_TEST_TMUTIL_UNKNOWN_PATHS
+  run_asimov
+  assert_excluded "${HOME}/Documents/My-Project/node_modules"
 }
 
 @test "--full-scan clears failed state and retries" {

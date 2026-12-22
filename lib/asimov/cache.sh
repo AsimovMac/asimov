@@ -162,12 +162,6 @@ finalize_path_cache() {
         mv -f "${ASIMOV_MDFIND_SEEN}.tmp" "$ASIMOV_MDFIND_SEEN"
     fi
 
-    # Dedup the failed-state file (grows with appends each run)
-    if cache_readable "$ASIMOV_FAILED_STATE" && cache_writable "$ASIMOV_FAILED_STATE"; then
-        sort -u "$ASIMOV_FAILED_STATE" > "${ASIMOV_FAILED_STATE}.tmp"
-        mv -f "${ASIMOV_FAILED_STATE}.tmp" "$ASIMOV_FAILED_STATE"
-    fi
-
     if [[ "${EUID:-$(id -u)}" -eq 0 ]]; then
         local target_user
         target_user="$(asimov_target_user)"
@@ -246,6 +240,23 @@ verified_excluded_state() {
         | awk -F '\t' '$1 != "[Included" { sub(/^[^\t]*\t/, ""); print }'
 }
 
+# Print the failed-state paths of one kind, "read-only" or "writable", that still
+# exist. The kind is looked up now, not stored, so it also holds for entries
+# written by older versions. A read-only directory can never be excluded. A
+# writable one failed on a tmutil error, usually macOS privacy protection during
+# a scheduled run, and can succeed in a run that has access (#140).
+failed_paths() {
+    local path kind
+    cache_readable "$ASIMOV_FAILED_STATE" || return 0
+    while IFS= read -r path; do
+        [[ -d "$path" ]] || continue
+        kind=read-only
+        [[ -w "$path" ]] && kind=writable
+        [[ "$kind" == "$1" ]] && printf '%s\n' "$path"
+    done < <(sort -u "$ASIMOV_FAILED_STATE")
+    return 0
+}
+
 # Build the cache of paths already excluded from Time Machine, in
 # $ASIMOV_EXCLUDED_CACHE. Merges the Spotlight index (what macOS reports) with
 # Asimov's own persistent state (written after each successful tmutil call).
@@ -267,15 +278,22 @@ build_excluded_cache() {
     sort -u -o "$ASIMOV_EXCLUDED_CACHE" "$ASIMOV_EXCLUDED_CACHE"
     spotlight_count="$(wc -l < "$ASIMOV_EXCLUDED_CACHE" | tr -d ' ')"
 
-    # Failed paths (e.g. read-only dirs inside Go's module cache) are merged in too,
-    # so the bulk filter skips them instantly instead of wasting time retrying tmutil.
+    # Read-only failed paths (e.g. inside Go's module cache) are merged in too, so
+    # the bulk filter skips them instantly. Every other failed path is dropped from
+    # the state and retried; it is recorded again if it still fails.
     # Skipped under --no-read-cache (--full-scan / --no-cache): every path is then
     # re-verified against the tmutil isexcluded ground truth instead.
     if [[ -z "$ASIMOV_NO_READ_CACHE" ]] && { cache_readable "$ASIMOV_EXCLUDED_STATE" || cache_readable "$ASIMOV_FAILED_STATE"; }; then
+        local read_only
+        read_only="$(failed_paths read-only)"
+        if [[ -z "$ASIMOV_DRY_RUN" && -z "$ASIMOV_NO_WRITE_CACHE" && -f "$ASIMOV_FAILED_STATE" ]] \
+            && cache_readable "$ASIMOV_FAILED_STATE" && cache_writable "$ASIMOV_FAILED_STATE"; then
+            printf '%s\n' "$read_only" > "$ASIMOV_FAILED_STATE"
+        fi
         {
             cat "$ASIMOV_EXCLUDED_CACHE"
             if cache_readable "$ASIMOV_EXCLUDED_STATE"; then verified_excluded_state; fi
-            if cache_readable "$ASIMOV_FAILED_STATE"; then cat "$ASIMOV_FAILED_STATE"; fi
+            if [[ -n "$read_only" ]]; then printf '%s\n' "$read_only"; fi
         } | sort -u > "${ASIMOV_EXCLUDED_CACHE}.merged"
         mv -f "${ASIMOV_EXCLUDED_CACHE}.merged" "$ASIMOV_EXCLUDED_CACHE"
     fi

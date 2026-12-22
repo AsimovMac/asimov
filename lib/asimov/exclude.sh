@@ -166,11 +166,12 @@ exclude_paths_from_stdin() {
             [[ -z "$ASIMOV_NO_WRITE_CACHE" ]] && append_state "$path" "$ASIMOV_FAILED_STATE"
             continue
         fi
+        # The path exists, so [UNKNOWN] means macOS privacy protection hides it from
+        # this run, and addexclusion fails too: skip the slow call. Either failure is
+        # recorded for `asimov doctor`, and the next run tries again.
         # tmutil prints its POSIXError dump to stdout, not stderr — silence both.
-        if ! tmutil addexclusion "${path}" >/dev/null 2>&1; then
+        if [[ "$status" == '[UNKNOWN' ]] || ! tmutil addexclusion "${path}" >/dev/null 2>&1; then
             msg_warn "${path}: failed to exclude (tmutil error), skipping."
-            # Persist failure so we skip this path on subsequent runs.
-            # Use --no-read-cache to retry.
             [[ -z "$ASIMOV_NO_WRITE_CACHE" ]] && append_state "$path" "$ASIMOV_FAILED_STATE"
             continue
         fi

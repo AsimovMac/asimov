@@ -306,6 +306,18 @@ require_non_root() {
   [[ "$output" == *"not writable"* ]]
 }
 
+@test "doctor lists directories the last run could not exclude, but not read-only ones" {
+  require_non_root
+  mkdir -p "${HOME}/Documents/app/node_modules" "${HOME}/go/vendor"
+  chmod 555 "${HOME}/go/vendor"
+  write_failed_state "${HOME}/Documents/app/node_modules" "${HOME}/go/vendor"
+
+  run_asimov doctor
+  [[ "$status" -eq 1 ]] || return 1
+  [[ "$output" == *"could not exclude"*"${HOME}/Documents/app/node_modules"*"Full Disk Access"* ]] || return 1
+  [[ "$output" != *"${HOME}/go/vendor"* ]]
+}
+
 @test "doctor reports a healthy cache with its entry count" {
   write_path_cache "${HOME}/a" "${HOME}/b"
 
