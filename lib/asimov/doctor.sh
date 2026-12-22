@@ -319,7 +319,7 @@ doctor_check_config() {
         if [[ "$line" =~ ^\[([a-z_]+)\]$ ]]; then
             section="${BASH_REMATCH[1]}"
             case "$section" in
-                app_caches|cache|fixed_dirs|scan|sentinels|skip_paths) ;;
+                app_caches|cache|fixed_dirs|markers|scan|sentinels|skip_paths) ;;
                 *)
                     problems=$((problems + 1))
                     doctor_problem "unknown section [${section}] in ${ASIMOV_CONFIG_FILE}"
@@ -332,7 +332,7 @@ doctor_check_config() {
             key="${BASH_REMATCH[1]}"
             value="${BASH_REMATCH[2]}"
             case "${section}:${key}" in
-                app_caches:enabled|cache:read)
+                app_caches:enabled|cache:read|markers:enabled)
                     if [[ "$value" != "true" && "$value" != "false" ]]; then
                         problems=$((problems + 1))
                         doctor_problem "[${section}] ${key} must be true or false, not '${value}', in ${ASIMOV_CONFIG_FILE}"
@@ -343,7 +343,7 @@ doctor_check_config() {
                 *)
                     # A key under an already-reported section is the same fault.
                     case "$section" in
-                        app_caches|cache|fixed_dirs|scan|sentinels|skip_paths)
+                        app_caches|cache|fixed_dirs|markers|scan|sentinels|skip_paths)
                             problems=$((problems + 1))
                             doctor_problem "unknown key '${key}' under [${section}] in ${ASIMOV_CONFIG_FILE}"
                             ;;

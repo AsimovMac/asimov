@@ -12,6 +12,7 @@ load_config() {
     ASIMOV_CONFIG_FIXED_DIRS_ENABLED=false
     ASIMOV_CONFIG_APP_CACHES_ENABLED=false
     ASIMOV_CONFIG_CACHE_READ=true
+    ASIMOV_CONFIG_MARKERS_ENABLED=false
     ASIMOV_CONFIG_EXTRA_FIXED_DIRS=()
     ASIMOV_CONFIG_EXTRA_SENTINELS=()
     ASIMOV_CONFIG_DISABLED_SENTINELS=()
@@ -52,6 +53,9 @@ load_config() {
                     value="${value/#\~/$HOME}"
                     ASIMOV_CONFIG_EXTRA_FIXED_DIRS+=("$value")
                     ;;
+                markers:enabled)
+                    ASIMOV_CONFIG_MARKERS_ENABLED="$value"
+                    ;;
                 scan:extra)
                     value="${value/#\~/$HOME}"
                     ASIMOV_CONFIG_SCAN_DIRS+=("$value")
@@ -73,4 +77,27 @@ load_config() {
             esac
         fi
     done < "$ASIMOV_CONFIG_FILE"
+}
+
+# Turn marker files on for a new install, and write that to a config file so later
+# runs keep it. Someone upgrading has a config file or a cache folder and keeps the
+# backups they had: for them markers stay off until they ask for them.
+apply_new_install_defaults() {
+    [[ -e "$ASIMOV_CONFIG_FILE" || -L "$ASIMOV_CONFIG_FILE" || -d "$ASIMOV_CACHE_DIR" ]] && return 0
+    # Root would leave a config file behind that the user cannot edit.
+    [[ "${EUID:-$(id -u)}" -eq 0 ]] && return 0
+
+    ASIMOV_CONFIG_MARKERS_ENABLED=true
+    [[ -n "$ASIMOV_DRY_RUN" || -n "$ASIMOV_NO_WRITE_CACHE" ]] && return 0
+
+    if ! { mkdir -p "${ASIMOV_CONFIG_FILE%/*}" && cat > "$ASIMOV_CONFIG_FILE"; } 2>/dev/null <<'CONFIG'
+# Asimov settings. All options: https://github.com/AsimovMac/asimov#configuration
+
+[markers]
+enabled = true                   # leave out folders with a CACHEDIR.TAG or .nobackup file
+CONFIG
+    then
+        msg_warn "asimov: could not write ${ASIMOV_CONFIG_FILE}, so marker files are only used in this run."
+    fi
+    return 0
 }
