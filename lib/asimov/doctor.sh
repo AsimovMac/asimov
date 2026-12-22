@@ -172,7 +172,7 @@ doctor_check_schedule() {
                 doctor_fix "brew services cleanup"
             else
                 doctor_fix "launchctl bootout gui/\$(id -u)/${label}"
-                doctor_fix "rm ${plist}"
+                doctor_fix "rm $(printf %q "$plist")"
             fi
             continue
         fi
@@ -181,7 +181,7 @@ doctor_check_schedule() {
             doctor_ok "${label} — loaded, runs daily"
         elif [[ "$label" == "$ASIMOV_CURRENT_LABEL" ]]; then
             doctor_problem "${label}: installed but not loaded, so it never runs"
-            doctor_fix "launchctl bootstrap gui/\$(id -u) ${plist}"
+            doctor_fix "launchctl bootstrap gui/\$(id -u) $(printf %q "$plist")"
         elif [[ "$label" == "$ASIMOV_BREW_LABEL" ]]; then
             doctor_problem "${label}: installed but not loaded, so it never runs"
             doctor_fix "brew services start asimov"
@@ -189,7 +189,7 @@ doctor_check_schedule() {
             # A label we no longer ship, sitting unloaded: a leftover from an
             # older install. Loading it is never the right advice.
             doctor_problem "${label}: leftover from an older install, not loaded"
-            doctor_fix "rm ${plist}"
+            doctor_fix "rm $(printf %q "$plist")"
         fi
     done
 
@@ -204,12 +204,12 @@ doctor_check_schedule() {
         doctor_problem "${label}: runs as root from ${daemons_dir}, which leaves root-owned files in ${ASIMOV_CACHE_DIR}"
         if [[ "$label" == "$ASIMOV_BREW_LABEL" || "$label" == 'homebrew.mxcl.asimov' ]]; then
             doctor_fix "sudo brew services stop asimov"
-            doctor_fix "sudo rm -rf ${ASIMOV_CACHE_DIR}"
+            doctor_fix "sudo rm -rf $(printf %q "$ASIMOV_CACHE_DIR")"
             doctor_fix "brew services start asimov"
         else
             doctor_fix "sudo launchctl bootout system/${label}"
-            doctor_fix "sudo rm ${plist}"
-            doctor_fix "sudo rm -rf ${ASIMOV_CACHE_DIR}"
+            doctor_fix "sudo rm $(printf %q "$plist")"
+            doctor_fix "sudo rm -rf $(printf %q "$ASIMOV_CACHE_DIR")"
         fi
     done
 
@@ -243,17 +243,17 @@ doctor_check_cache() {
 
     if [[ ! -w "$ASIMOV_CACHE_DIR" ]]; then
         doctor_problem "${ASIMOV_CACHE_DIR} is not writable by you"
-        doctor_fix "rm -rf ${ASIMOV_CACHE_DIR}"
+        doctor_fix "rm -rf $(printf %q "$ASIMOV_CACHE_DIR")"
         return 0
     fi
 
     local file owner broken=0 root_owned=0
     for file in "$ASIMOV_EXCLUDED_STATE" "$ASIMOV_FAILED_STATE" \
-                "$ASIMOV_MDFIND_SEEN" "$ASIMOV_BLIND_SPOTS" "$ASIMOV_PATH_CACHE"; do
+                "$ASIMOV_BLIND_SPOTS" "$ASIMOV_PATH_CACHE"; do
         [[ -e "$file" ]] || continue
         if [[ ! -r "$file" || ! -w "$file" ]]; then
             broken=$((broken + 1))
-            owner="$(stat -f '%Su' "$file" 2>/dev/null || echo 'unknown')"
+            owner="$(/usr/bin/stat -f '%Su' "$file" 2>/dev/null || echo 'unknown')"
             [[ "$owner" == "root" ]] && root_owned=$((root_owned + 1))
             doctor_problem "${file} is not readable and writable by you (owner: ${owner})"
         fi
@@ -267,7 +267,7 @@ doctor_check_cache() {
         else
             doctor_fix "Asimov can't use these. Clear them:"
         fi
-        doctor_fix "rm -rf ${ASIMOV_CACHE_DIR}"
+        doctor_fix "rm -rf $(printf %q "$ASIMOV_CACHE_DIR")"
         return 0
     fi
 
@@ -275,7 +275,7 @@ doctor_check_cache() {
         local entries age
         entries="$(grep -cve '^#' -e '^$' "$ASIMOV_PATH_CACHE" 2>/dev/null || true)"
         doctor_ok "${entries:-0} cached paths"
-        age="$(( $(date +%s) - $(stat -f '%m' "$ASIMOV_PATH_CACHE" 2>/dev/null || date +%s) ))"
+        age="$(( $(date +%s) - $(/usr/bin/stat -f '%m' "$ASIMOV_PATH_CACHE" 2>/dev/null || date +%s) ))"
         doctor_ok "last scan: $(doctor_humanise_age "$age")"
     else
         doctor_ok "cache is readable, no scan recorded yet"
@@ -332,14 +332,19 @@ doctor_check_config() {
             key="${BASH_REMATCH[1]}"
             value="${BASH_REMATCH[2]}"
             case "${section}:${key}" in
-                app_caches:enabled|cache:read|markers:enabled)
+                app_caches:enabled|cache:read|fixed_dirs:enabled|markers:enabled)
                     if [[ "$value" != "true" && "$value" != "false" ]]; then
                         problems=$((problems + 1))
                         doctor_problem "[${section}] ${key} must be true or false, not '${value}', in ${ASIMOV_CONFIG_FILE}"
                     fi
                     ;;
-                fixed_dirs:enabled|fixed_dirs:extra|scan:extra|scan:dirs|\
-                sentinels:extra|sentinels:disabled|skip_paths:extra) ;;
+                sentinels:extra|sentinels:disabled)
+                    if ! is_sentinel_pair "$value"; then
+                        problems=$((problems + 1))
+                        doctor_problem "[sentinels] ${key} needs a directory and a sentinel, not '${value}', in ${ASIMOV_CONFIG_FILE}"
+                    fi
+                    ;;
+                fixed_dirs:extra|scan:extra|scan:dirs|skip_paths:extra) ;;
                 *)
                     # A key under an already-reported section is the same fault.
                     case "$section" in

@@ -111,31 +111,73 @@ load test_helper
   refute_excluded "${HOME}/Code/NoProj/DerivedData"
 }
 
-@test "mdfind candidates without sentinel are skipped on second run" {
-  create_project "Code/Existing-Project" "package.json" "node_modules"
-
-  # First run: creates cache
+@test "candidates are compared with cached paths literally, not as patterns" {
+  local d
+  # A cached path covers what is inside it, not a sibling whose name starts the same.
+  for d in "Code/a.b*[x] é/node_modules" "Code/a.b*[x] é/node_modules/dep/node_modules" \
+           "Code/aXbb x é/node_modules" "Code/a.b*[x] é-2/node_modules"; do
+    create_project "${d%/node_modules}" "package.json" "node_modules"
+  done
+  write_path_cache "${HOME}/Code/a.b*[x] é/node_modules"
+  export ASIMOV_TEST_MDFIND_SENTINEL_RESULTS="${TEST_TEMP_DIR}/.mdfind_sentinel_results"
+  find "${HOME}/Code" -name node_modules > "$ASIMOV_TEST_MDFIND_SENTINEL_RESULTS"
+  # Nothing is excluded yet, so this also covers the empty excluded list.
   run_asimov
-  assert_cached "${HOME}/Code/Existing-Project/node_modules"
+  [[ "$status" -eq 0 ]] || return 1
+  assert_excluded "${HOME}/Code/a.b*[x] é/node_modules" || return 1
+  assert_excluded "${HOME}/Code/aXbb x é/node_modules" || return 1
+  assert_excluded "${HOME}/Code/a.b*[x] é-2/node_modules" || return 1
+  [[ "$(count_exclusions)" -eq 3 ]]
+}
 
-  # Create a directory with no sentinel (false positive from mdfind)
-  mkdir -p "${HOME}/Code/No-Sentinel/target"
+@test "paths Spotlight reports as excluded are matched whole and literally" {
+  create_project "Code/a.b [x] é" "package.json" "node_modules"
+  create_project "Code/aXb x é" "package.json" "node_modules"
+  export ASIMOV_TEST_MDFIND_RESULTS="${TEST_TEMP_DIR}/.mdfind_results"
+  printf '%s\n' "${HOME}/Code/a.b [x] é/node_modules" "${HOME}/Code/aXb x é" > "$ASIMOV_TEST_MDFIND_RESULTS"
+  run_asimov --no-cache
+  [[ "$status" -eq 0 ]] || return 1
+  refute_excluded "${HOME}/Code/a.b [x] é/node_modules" || return 1
+  assert_excluded "${HOME}/Code/aXb x é/node_modules"
+}
 
-  ASIMOV_TEST_MDFIND_SENTINEL_RESULTS="${TEST_TEMP_DIR}/.mdfind_sentinel_results"
-  export ASIMOV_TEST_MDFIND_SENTINEL_RESULTS
-  echo "${HOME}/Code/No-Sentinel/target" > "$ASIMOV_TEST_MDFIND_SENTINEL_RESULTS"
-
-  # First cached run: checks the candidate, finds no sentinel, records it as seen
+@test "a folder seen without its sentinel is found once the sentinel exists" {
+  write_path_cache
+  mkdir -p "${HOME}/Code/Late/target"
+  export ASIMOV_TEST_MDFIND_SENTINEL_RESULTS="${TEST_TEMP_DIR}/.mdfind_sentinel_results"
+  echo "${HOME}/Code/Late/target" > "$ASIMOV_TEST_MDFIND_SENTINEL_RESULTS"
+  # A list of misses left by an older version must not hide it either.
+  echo "${HOME}/Code/Late/target" > "${HOME}/.cache/asimov/mdfind_seen"
   run_asimov
-  refute_excluded "${HOME}/Code/No-Sentinel/target"
-  [[ -f "${HOME}/.cache/asimov/mdfind_seen" ]]
-  grep -Fxq "${HOME}/Code/No-Sentinel/target" "${HOME}/.cache/asimov/mdfind_seen"
+  refute_excluded "${HOME}/Code/Late/target" || return 1
 
-  # Second cached run: candidate should be filtered by mdfind_seen cache
-  run_asimov --verbose
-  [[ "$status" -eq 0 ]]
-  # The candidate should not appear in "candidates to check" (filtered out)
-  [[ "$output" != *"candidates to check"* ]] || [[ "$output" == *"0 new candidates"* ]] || [[ "$output" == *"All"*"already cached"* ]]
+  touch "${HOME}/Code/Late/Cargo.toml"
+  run_asimov
+  assert_excluded "${HOME}/Code/Late/target" || return 1
+  assert_cached "${HOME}/Code/Late/target"
+}
+
+@test "glob folder names and glob skip paths work the same in a full and a cached run" {
+  create_project "Code/cpp" "CMakeLists.txt" "cmake-build-debug"
+  create_project "Code/cpp-2" "CMakeLists.txt" "cmake-build-a b"
+  create_project "Old-1/app" "package.json" "node_modules"
+  write_config "[sentinels]
+extra = cmake-build-* CMakeLists.txt
+[skip_paths]
+extra = ~/Old-*"
+  run_asimov --no-cache
+  local full
+  full="$(sort "$ASIMOV_TEST_EXCLUSIONS")"
+  [[ "$(count_exclusions)" -eq 2 ]] || return 1
+
+  : > "$ASIMOV_TEST_EXCLUSIONS"
+  write_path_cache
+  export ASIMOV_TEST_MDFIND_SENTINEL_RESULTS="${TEST_TEMP_DIR}/.mdfind_sentinel_results"
+  printf '%s\n' "${HOME}/Code/cpp/cmake-build-debug" "${HOME}/Code/cpp-2/cmake-build-a b" \
+    "${HOME}/Old-1/app/node_modules" > "$ASIMOV_TEST_MDFIND_SENTINEL_RESULTS"
+  run_asimov
+  [[ "$output" == *"Using cached paths"* ]] || return 1
+  [[ "$(sort "$ASIMOV_TEST_EXCLUSIONS")" == "$full" ]]
 }
 
 @test "mdfind candidate without sentinel is not cached" {
@@ -307,6 +349,18 @@ extra = ~/Private/Skip"
   run_asimov --dry-run "${HOME}/Scan"
   [[ "$status" -eq 0 ]] || return 1
   [[ "$output" != *"Would exclude:"* ]]
+}
+
+@test "blind spot: a newline deeper inside one cannot exclude another folder" {
+  write_path_cache
+  mkdir -p "${HOME}/Documents/sub"
+  create_project "Private/x"$'\n'"${HOME}/Documents"$'\n'"y" "package.json" "node_modules"
+  create_project "Private/app" "package.json" "node_modules"
+  blind_spots "Private"
+  run_asimov
+  [[ "$status" -eq 0 ]] || return 1
+  assert_excluded "${HOME}/Private/app/node_modules" || return 1
+  [[ "$(count_exclusions)" -eq 1 ]]
 }
 
 @test "blind spot: more than 100 subfolder names, with quotes in them" {
@@ -682,6 +736,58 @@ read = true"
   run_asimov "${HOME}/Code"
   [[ "$status" -eq 0 ]]
   [[ "$output" == *"Using cached paths"* ]]
+}
+
+@test "--full-scan of one directory leaves the home cache and other state alone" {
+  create_project "Code/app" "package.json" "node_modules"
+  create_project "Other/app" "Cargo.toml" "target"
+  run_asimov
+  local cache="${HOME}/.cache/asimov"
+  printf '%s\n' "${HOME}/Code/app/node_modules" "${HOME}/Other/app/target" > "${cache}/failed"
+  printf '#checked %s\n' "$(date +%s)" > "${cache}/blind_spots"
+  local before
+  before="$(cat "${cache}/paths" "${cache}/blind_spots")"
+  recreate_dir "${HOME}/Code/app/node_modules"
+  create_project "Code/new" "package.json" "node_modules"
+
+  run_asimov --full-scan "${HOME}/Code"
+  [[ "$status" -eq 0 ]] || return 1
+  assert_excluded "${HOME}/Code/app/node_modules" || return 1
+  assert_excluded "${HOME}/Code/new/node_modules" || return 1
+  [[ "$(cat "${cache}/paths" "${cache}/blind_spots")" == "$before" ]] || return 1
+
+  # What is known about the scanned directory is renewed, the rest is kept.
+  refute_failed "${HOME}/Code/app/node_modules" || return 1
+  assert_failed "${HOME}/Other/app/target" || return 1
+  [[ "$(sort "${cache}/excluded" | grep .)" == "$(sort "$ASIMOV_TEST_EXCLUSIONS")" ]]
+}
+
+@test "a first run on one directory does not pass for a scan of home" {
+  create_project "Code/app" "package.json" "node_modules"
+  create_project "Other/app" "Cargo.toml" "target"
+  run_asimov "${HOME}/Code"
+  assert_excluded "${HOME}/Code/app/node_modules" || return 1
+  refute_excluded "${HOME}/Other/app/target" || return 1
+  [[ ! -e "${HOME}/.cache/asimov/paths" ]] || return 1
+  # The exclusion itself is remembered.
+  grep -Fxq "${HOME}/Code/app/node_modules" "${HOME}/.cache/asimov/excluded" || return 1
+
+  run_asimov
+  [[ "$output" == *"Scanning for dependency"* ]] || return 1
+  assert_excluded "${HOME}/Other/app/target"
+}
+
+@test "a cached run on one directory does not change the home cache" {
+  write_path_cache
+  create_project "Code/new" "package.json" "node_modules"
+  export ASIMOV_TEST_MDFIND_SENTINEL_RESULTS="${TEST_TEMP_DIR}/.mdfind_sentinel_results"
+  echo "${HOME}/Code/new/node_modules" > "$ASIMOV_TEST_MDFIND_SENTINEL_RESULTS"
+  run_asimov "${HOME}/Code"
+  assert_excluded "${HOME}/Code/new/node_modules" || return 1
+  refute_cached "${HOME}/Code/new/node_modules" || return 1
+
+  run_asimov
+  assert_cached "${HOME}/Code/new/node_modules"
 }
 
 # =============================================================================

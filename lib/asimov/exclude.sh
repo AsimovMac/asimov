@@ -9,7 +9,9 @@ record_excluded_path() {
     local message="$2"
     if [[ -n "$ASIMOV_STATS" ]]; then
         local rawsize size_human
-        rawsize=$(du -sk "${path}" 2>/dev/null | cut -f1 || echo "0")
+        # du prints a size and still fails when it cannot read a subfolder.
+        rawsize="$(du -sk "${path}" 2>/dev/null | cut -f1 || true)"
+        rawsize="${rawsize:-0}"
         echo "$rawsize" >> "$ASIMOV_SIZE_LOG"
         if [[ -z "$ASIMOV_QUIET" ]]; then
             size_human="$(format_size_kb "$rawsize")"
@@ -34,7 +36,7 @@ record_excluded_path() {
 # - Spotlight (mdfind) can be stale: recently excluded paths may not appear in the index.
 #   Without a guard, this causes re-excluding already-done paths (~11s each, wasted).
 # - Three-layer defense against wasted tmutil calls:
-#   1. Bulk grep against Spotlight + persistent state (instant, catches ~90%;
+#   1. Bulk lookup in Spotlight + persistent state (instant, catches ~90%;
 #      the state is re-checked with one batched tmutil isexcluded call per run)
 #   2. Filter descendants of fixed dirs (instant, catches ~5%)
 #   3. batched tmutil isexcluded guard (catches remaining stale entries)
@@ -49,9 +51,11 @@ exclude_paths_from_stdin() {
     done
     [[ ${#all_paths[@]} -eq 0 ]] && return 0
 
-    # Layer 1: Bulk filter against excluded-path cache (1 grep vs N subprocess spawns).
+    # Layer 1: Bulk filter against excluded-path cache (1 awk vs N subprocess spawns).
     # NEVER use per-path grep in a loop — spawning a subprocess per candidate is O(N)
     # process creation overhead that dominated runtime with ~15k mdfind candidates.
+    # The lists are told apart by name: with the usual NR==FNR, an empty cache would
+    # make every path look excluded.
     verbose_timing "Filtering ${#all_paths[@]} paths against excluded-path cache…"
     local -a to_exclude=()
     local already_excluded=0
@@ -62,7 +66,9 @@ exclude_paths_from_stdin() {
         while IFS= read -r path; do
             [[ -n "$path" ]] || continue
             to_exclude+=("$path")
-        done < <(printf '%s\n' "${all_paths[@]}" | grep -Fxvf "$ASIMOV_EXCLUDED_CACHE" || true)
+        done < <(printf '%s\n' "${all_paths[@]}" | LC_ALL=C awk '
+            list == "excluded" { excluded[$0]; next }
+            !($0 in excluded)' list=excluded "$ASIMOV_EXCLUDED_CACHE" list=paths -)
         already_excluded=$(( ${#all_paths[@]} - ${#to_exclude[@]} ))
         if [[ -n "$ASIMOV_VERBOSE" && $already_excluded -gt 0 ]]; then
             echo "- ${already_excluded} paths already excluded, skipping."
@@ -214,7 +220,8 @@ expand_fixed_dir() {
     [[ "$nullglob_was_set" == false ]] && shopt -u nullglob
 
     for match in ${matches[@]+"${matches[@]}"}; do
-        [[ -d "$match" ]] && printf '%s\n' "$match"
+        # The output is line-based, so a name with a newline cannot go in.
+        [[ -d "$match" && "$match" != *$'\n'* ]] && printf '%s\n' "$match"
     done
     return 0
 }

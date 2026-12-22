@@ -2,7 +2,7 @@
 # shellcheck shell=bash
 #
 # Asimov's own state under ~/.cache/asimov: the discovered-path cache, the
-# excluded/failed state files, the mdfind_seen list, and the Spotlight blind spots.
+# excluded/failed state files, and the Spotlight blind spots.
 #
 # Every cache file is an optimisation: a run must survive one being unreadable
 # or unwritable rather than aborting. Without the guards below a bare `cat` on an
@@ -22,7 +22,7 @@ warn_unusable_cache() {
     msg_warn "$1 is not $2 — continuing without the cache."
     msg_hint "This usually means a previous run as root left root-owned files behind."
     msg_hint "To reset it:"
-    printf '\n    rm -rf %s\n\n' "$ASIMOV_CACHE_DIR" >&2
+    printf '\n    rm -rf %q\n\n' "$ASIMOV_CACHE_DIR" >&2
     return 0
 }
 
@@ -75,7 +75,7 @@ ensure_cache_dir() {
             # only the directory (as this did before) left root-owned files behind
             # that broke the following user run outright — issue #122.
             touch "$ASIMOV_EXCLUDED_STATE" "$ASIMOV_FAILED_STATE" \
-                  "$ASIMOV_MDFIND_SEEN" "$ASIMOV_PATH_CACHE" "$ASIMOV_SPOTLIGHT_STATE" \
+                  "$ASIMOV_PATH_CACHE" "$ASIMOV_SPOTLIGHT_STATE" \
                   "$ASIMOV_BLIND_SPOTS" 2>/dev/null || true
             chown -R "$target_user" "$ASIMOV_CACHE_DIR" 2>/dev/null || true
         fi
@@ -157,12 +157,6 @@ finalize_path_cache() {
     } > "$ASIMOV_PATH_CACHE_TMP"
     mv -f "$ASIMOV_PATH_CACHE_TMP" "$ASIMOV_PATH_CACHE"
     ASIMOV_PATH_CACHE_TMP=""
-
-    # Dedup the mdfind_seen file (grows with appends each run)
-    if cache_readable "$ASIMOV_MDFIND_SEEN" && cache_writable "$ASIMOV_MDFIND_SEEN"; then
-        sort -u "$ASIMOV_MDFIND_SEEN" > "${ASIMOV_MDFIND_SEEN}.tmp"
-        mv -f "${ASIMOV_MDFIND_SEEN}.tmp" "$ASIMOV_MDFIND_SEEN"
-    fi
 
     if [[ "${EUID:-$(id -u)}" -eq 0 ]]; then
         local target_user

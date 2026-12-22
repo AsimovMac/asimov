@@ -182,7 +182,7 @@ So Asimov's own exclusions clean themselves up. Only sticky entries, set by othe
 
 Asimov keeps a cache under `~/.cache/asimov/` so repeat runs are near-instant. The two flags above control it on independent axes — reading and writing:
 
-- `--no-read-cache` — *"rebuild."* Ignores everything cached, re-scans the filesystem, and re-verifies every directory against Time Machine, then writes a fresh cache. **`--full-scan` is an alias.**
+- `--no-read-cache` — *"rebuild."* Ignores everything cached, re-scans the filesystem, and re-verifies every directory against Time Machine, then writes a fresh cache. **`--full-scan` is an alias.** With a directory (`asimov --full-scan ~/Code`) it scans only that directory and leaves the cached list for the rest as it is.
 - `--no-write-cache` — *"don't touch state."* Uses the fast cache to read, but persists nothing. Handy with `--dry-run`.
 - Both together = a fully stateless run that reads and writes nothing. **`--no-cache` is an alias for this.**
 
@@ -246,7 +246,7 @@ sudo asimov spotlight --dry-run  # preview; needs no sudo
 sudo asimov spotlight --remove   # undo only what Asimov added
 ```
 
-Spotlight's Privacy list is a system plist that only root can read or write, which is why this is its own command: a scan never needs `sudo`, and the schedule never runs it. Run a scan first so the cache is current, then run `sudo asimov spotlight` whenever you want new directories picked up.
+Spotlight's Privacy list is a system plist that only root can read or write, which is why this is its own command: a scan never needs `sudo`, and the schedule never runs it. Run a scan first so the cache is current (plain `asimov`: a run on one directory does not fill the cache), then run `sudo asimov spotlight` whenever you want new directories picked up.
 
 Before writing, Asimov copies `VolumeConfiguration.plist` to `~/.cache/asimov/spotlight-VolumeConfiguration.plist.bak`, skips paths already in the list, and restarts Spotlight's metadata server (`mds`) only when something changed. Every path it adds is recorded, and `--remove` deletes exactly those entries and nothing you added yourself.
 
@@ -305,7 +305,7 @@ extra = /private/var/www         # one "extra =" line per directory
 extra = /Volumes/Work/clients    # ~ is expanded, e.g. extra = ~/Sites
 ```
 
-Your home directory is always scanned; these are added to it. Configured directories that don't exist (an unmounted volume, say) are skipped with a warning instead of failing the run. Passing a directory on the command line (`asimov /some/path`) still overrides everything and scans only that path.
+Your home directory is always scanned; these are added to it. Configured directories that don't exist (an unmounted volume, say) are skipped with a warning instead of failing the run. Passing a directory on the command line (`asimov /some/path`) still overrides everything and scans only that path. Such a run does not write the [path cache](#asimov-prune), so if you have never run plain `asimov`, every `asimov /some/path` is a full scan of that path.
 
 Only keep projects under a subset of home — say `~/Code` — and don't want the rest of home scanned at all? Use `dirs` instead of `extra`. It's an exhaustive list: home is scanned only if you list it.
 
@@ -425,7 +425,7 @@ extra = ~/Pictures
 
 This only narrows the *search*. Global caches you opted into under `[fixed_dirs]` are still excluded, even inside a skipped path.
 
-If all your code lives in one folder, scanning just that folder (`asimov ~/Code`, see [usage](#usage)) is usually simpler than skipping everything else.
+If all your code lives in one folder, scanning just that folder is usually simpler than skipping everything else. Set [`dirs = ~/Code`](#scan-more-than-your-home-directory) under `[scan]`: the schedule then uses it too, and runs after the first one are cached. `asimov ~/Code` does the same for a single run, without the cache.
 
 ## Other install methods
 

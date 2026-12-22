@@ -57,6 +57,17 @@ parse_args() {
     fi
 }
 
+# Drop directory $1 and everything in it from the excluded and failed state, so a
+# full scan of only that directory checks it again and leaves the rest known.
+forget_state_under() {
+    local state kept
+    for state in "$ASIMOV_EXCLUDED_STATE" "$ASIMOV_FAILED_STATE"; do
+        [[ -f "$state" ]] && cache_readable "$state" && cache_writable "$state" || continue
+        kept="$(dir="${1%/}/" LC_ALL=C awk 'index($0 "/", ENVIRON["dir"]) != 1' "$state")"
+        printf '%s\n' "$kept" > "$state"
+    done
+}
+
 # The default command: find dependency directories and exclude them.
 cmd_scan() {
     if [[ ! -d "$ASIMOV_ROOT" ]]; then
@@ -72,9 +83,13 @@ cmd_scan() {
     # clear the append-only state so the rebuilt cache reflects only this run's results.
     # When not writing (--no-cache / --no-write-cache), leave every cache file untouched.
     # (The paths cache is truncated separately by init_path_cache before the full scan.)
-    if [[ -n "$ASIMOV_NO_READ_CACHE" && -z "$ASIMOV_NO_WRITE_CACHE" ]]; then
-        rm -f "$ASIMOV_EXCLUDED_STATE" "$ASIMOV_FAILED_STATE" "$ASIMOV_MDFIND_SEEN" \
-              "$ASIMOV_BLIND_SPOTS" 2>/dev/null || true
+    # With a directory argument, only what is known about that directory is cleared.
+    if [[ -n "$ASIMOV_NO_READ_CACHE" && -z "$ASIMOV_NO_WRITE_CACHE" && -n "$ASIMOV_SCAN_DIR" ]]; then
+        [[ -n "$ASIMOV_DRY_RUN" ]] || forget_state_under "${ASIMOV_SCAN_DIRS[0]}"
+    elif [[ -n "$ASIMOV_NO_READ_CACHE" && -z "$ASIMOV_NO_WRITE_CACHE" && -z "$ASIMOV_DRY_RUN" ]]; then
+        # mdfind_seen: written by v0.12.0 and older, no longer read.
+        rm -f "$ASIMOV_EXCLUDED_STATE" "$ASIMOV_FAILED_STATE" "$ASIMOV_BLIND_SPOTS" \
+              "${ASIMOV_CACHE_DIR}/mdfind_seen" 2>/dev/null || true
     fi
 
     build_excluded_cache
@@ -156,12 +171,15 @@ scan_from_cache() {
     exclude_paths_from_stdin < "$deduped"
     rm -f "$deduped"
 
-    # Update cache: append new discoveries to existing cache, then sort/dedup/prune
-    while IFS= read -r path; do
-        append_path_to_cache "$path"
-    done < "$new_paths"
-    finalize_path_cache
-    verbose_timing "Cache finalized"
+    # Update cache: append new discoveries to existing cache, then sort/dedup/prune.
+    # Not with a directory argument, see scan_full.
+    if [[ -z "$ASIMOV_SCAN_DIR" ]]; then
+        while IFS= read -r path; do
+            append_path_to_cache "$path"
+        done < "$new_paths"
+        finalize_path_cache
+        verbose_timing "Cache finalized"
+    fi
 
     rm -f "$cached_valid" "$new_paths"
 }
@@ -173,6 +191,7 @@ scan_full() {
 
     build_find_skip_params
     build_find_vendor_params
+    # find -H: a scan root can be a symlink, and find does not enter one by itself.
     verbose_timing "Find parameters built"
 
     [[ -z "$ASIMOV_QUIET" ]] && printf '%s📦 Processing matches…%s\n' \
@@ -187,16 +206,18 @@ scan_full() {
     # The tee'd branch is only safe when the cache is actually writable: a failing
     # tee takes the whole pipeline down under pipefail. Fall back to the plain
     # pipeline otherwise, so an unusable cache costs speed, not the run (#122).
-    if [[ -z "$ASIMOV_DRY_RUN" && -z "$ASIMOV_NO_WRITE_CACHE" ]] \
+    # A run with a directory argument leaves the path cache alone: a plain run takes
+    # that file as proof that the whole home folder was scanned.
+    if [[ -z "$ASIMOV_SCAN_DIR" && -z "$ASIMOV_DRY_RUN" && -z "$ASIMOV_NO_WRITE_CACHE" ]] \
         && { ensure_cache_dir; cache_writable "$ASIMOV_PATH_CACHE"; }; then
         init_path_cache
-        { find "${ASIMOV_SCAN_DIRS[@]}" \( "${find_parameters_skip[@]}" \) \( -false "${find_parameters_vendor[@]}" \) \
+        { find -H "${ASIMOV_SCAN_DIRS[@]}" \( "${find_parameters_skip[@]}" \) \( -false "${find_parameters_vendor[@]}" \) \
             || true; } | tee -a "$ASIMOV_PATH_CACHE" | sort -u | dedup_nested_paths | exclude_paths_from_stdin
         verbose_timing "Find + exclude complete"
         finalize_path_cache
         verbose_timing "Cache finalized"
     else
-        { find "${ASIMOV_SCAN_DIRS[@]}" \( "${find_parameters_skip[@]}" \) \( -false "${find_parameters_vendor[@]}" \) \
+        { find -H "${ASIMOV_SCAN_DIRS[@]}" \( "${find_parameters_skip[@]}" \) \( -false "${find_parameters_vendor[@]}" \) \
             || true; } | sort -u | dedup_nested_paths | exclude_paths_from_stdin
         verbose_timing "Find + exclude complete"
     fi
@@ -221,9 +242,13 @@ asimov_main() {
     fi
 
     case "$ASIMOV_COMMAND" in
-        prune)  cmd_prune;  exit 0 ;;
-        doctor) cmd_doctor; exit $? ;;
-        spotlight) cmd_spotlight; exit $? ;;
-        scan)   cmd_scan;   exit 0 ;;
+        prune)  cmd_prune ;;
+        doctor) cmd_doctor ;;
+        spotlight) cmd_spotlight ;;
+        scan)   cmd_scan ;;
     esac
+
+    # Read by the EXIT trap in init_temp_files.
+    # shellcheck disable=SC2034
+    ASIMOV_FINISHED=1
 }

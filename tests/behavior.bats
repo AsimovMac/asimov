@@ -743,10 +743,152 @@ extra = .custom-deps *.x'; touch ${pwned}; '"
   assert_excluded "${HOME}/Code/My-Project/node_modules"
 }
 
+@test "a trailing slash or a relative directory argument still uses the cache" {
+  create_project "Code/app" "package.json" "node_modules"
+  write_path_cache "${HOME}/Code/app/node_modules"
+  run_asimov "${HOME}/Code/"
+  assert_excluded "${HOME}/Code/app/node_modules" || return 1
+
+  : > "$ASIMOV_TEST_EXCLUSIONS"
+  cd "${HOME}/Code"
+  CDPATH="$HOME" run_asimov .
+  assert_excluded "${HOME}/Code/app/node_modules" || return 1
+  run_asimov --no-cache app/
+  [[ "$(count_exclusions)" -eq 1 ]]
+}
+
+@test "a symlinked scan root is entered, and keeps the path it was given" {
+  create_project "Real/app" "package.json" "node_modules"
+  touch "${HOME}/Real/.nobackup"
+  ln -s "${HOME}/Real" "${HOME}/link"
+  local spelling
+  for spelling in "${HOME}/link" "${HOME}/link/"; do
+    : > "$ASIMOV_TEST_EXCLUSIONS"
+    run_asimov --no-cache "$spelling"
+    [[ "$status" -eq 0 ]] || return 1
+    [[ "$(cat "$ASIMOV_TEST_EXCLUSIONS")" == "${HOME}/link/app/node_modules" ]] || return 1
+  done
+}
+
+@test "a [scan] entry with a trailing slash still uses the cache" {
+  create_project "Code/app" "package.json" "node_modules"
+  write_path_cache "${HOME}/Code/app/node_modules"
+  write_config "[scan]
+dirs = ~/Code/"
+  run_asimov
+  [[ "$output" == *"Using cached paths"* ]] || return 1
+  assert_excluded "${HOME}/Code/app/node_modules"
+}
+
+@test "a home folder with a space is read whole from the account" {
+  mkdir "${TEST_TEMP_DIR}/dscl-bin"
+  local dscl="${TEST_TEMP_DIR}/dscl-bin/dscl"
+  : > "$dscl"
+  chmod +x "$dscl"
+  local script='. "$1/lib/asimov/bootstrap.sh"; user_home someone'
+  export PATH="${TEST_TEMP_DIR}/dscl-bin:$PATH"
+
+  # Real dscl puts a value with a space on the next line.
+  printf '#!/bin/sh\nprintf "NFSHomeDirectory:\\n /Users/my home\\n"\n' > "$dscl"
+  run "${ASIMOV_TEST_BASH:-bash}" -c "$script" _ "${BATS_TEST_DIRNAME}/.."
+  [[ "$output" == "/Users/my home" ]] || return 1
+
+  printf '#!/bin/sh\nprintf "NFSHomeDirectory: /Users/me\\n"\n' > "$dscl"
+  run "${ASIMOV_TEST_BASH:-bash}" -c "$script" _ "${BATS_TEST_DIRNAME}/.."
+  [[ "$output" == "/Users/me" ]]
+}
+
+@test "~ in the config is the scan root when HOME is not set" {
+  # A root schedule has no HOME. The config module only needs ASIMOV_ROOT.
+  write_config "[skip_paths]
+extra = ~/Music"
+  run env -u HOME "${ASIMOV_TEST_BASH:-bash}" -c '
+    set -eu
+    ASIMOV_CONFIG_FILE="$1/.config/asimov/config" ASIMOV_ROOT="$1"
+    . "$2/lib/asimov/config.sh"
+    load_config
+    printf "%s\n" "${ASIMOV_CONFIG_EXTRA_SKIP_PATHS[@]}"
+  ' _ "$HOME" "${BATS_TEST_DIRNAME}/.."
+  [[ "$output" == "${HOME}/Music" ]]
+}
+
 @test "exits with error for non-existent directory argument" {
   run_asimov /does/not/exist
   [[ "$status" -eq 1 ]]
   [[ "$output" =~ "not a directory" ]]
+}
+
+@test "a [sentinels] value that is not a pair is skipped with a warning" {
+  create_project "Code/app" "package.json" "node_modules"
+  create_project "Code/own" "my.toml" "generated"
+  write_config "[sentinels]
+extra = node_modules
+extra = generated my.toml too
+extra = generated my.toml
+disabled = vendor"
+  run_asimov
+  [[ "$status" -eq 0 ]] || return 1
+  [[ "$output" == *"extra needs a directory and a sentinel, skipping: 'node_modules'"* ]] || return 1
+  [[ "$output" == *"skipping: 'generated my.toml too'"* ]] || return 1
+  [[ "$output" == *"disabled needs a directory and a sentinel, skipping: 'vendor'"* ]] || return 1
+  assert_excluded "${HOME}/Code/app/node_modules" || return 1
+  assert_excluded "${HOME}/Code/own/generated" || return 1
+
+  # The cached run reads the same list.
+  run_asimov
+  [[ "$status" -eq 0 ]]
+}
+
+@test "a run that dies on an unbound variable does not exit 0" {
+  # A library whose scan command dies halfway, as a bug would.
+  cp -R "${BATS_TEST_DIRNAME}/../lib/asimov" "${TEST_TEMP_DIR}/lib"
+  echo 'cmd_scan() { echo "$no_such_variable"; }' >> "${TEST_TEMP_DIR}/lib/main.sh"
+  ASIMOV_LIB="${TEST_TEMP_DIR}/lib" ASIMOV_DATA="${BATS_TEST_DIRNAME}/../data" run_asimov
+  [[ "$output" == *"unbound variable"* ]] || return 1
+  [[ "$status" -ne 0 ]]
+}
+
+# =============================================================================
+# Newlines in folder names: they must never name another folder
+# =============================================================================
+
+@test "a newline in a folder name cannot exclude another folder" {
+  local evil="Code/x"$'\n'"${HOME}/Documents"$'\n'"y"
+  mkdir -p "${HOME}/Documents"
+  create_project "$evil" "package.json" "node_modules"
+  create_project "Code/app" "package.json" "node_modules"
+  run_asimov
+  [[ "$status" -eq 0 ]] || return 1
+  refute_excluded "${HOME}/Documents" || return 1
+  refute_cached "${HOME}/Documents" || return 1
+  assert_excluded "${HOME}/Code/app/node_modules" || return 1
+  [[ "$(count_exclusions)" -eq 1 ]]
+}
+
+@test "a newline above a marker file cannot exclude another folder" {
+  local evil="${HOME}/Code/x"$'\n'"${HOME}/Documents"$'\n'"y"
+  mkdir -p "${HOME}/Documents" "${evil}/export"
+  touch "${evil}/export/.nobackup" "${evil}/.nobackup"
+  run_asimov
+  [[ "$status" -eq 0 ]] || return 1
+  [[ "$(count_exclusions)" -eq 0 ]]
+}
+
+@test "a newline in a folder matched by a fixed-dir glob cannot exclude another folder" {
+  # ~/caches/*/* matches "caches/x<newline>/tmp": its second line is /tmp.
+  mkdir -p "${HOME}/caches/x"$'\n'"/tmp"
+  write_config "[fixed_dirs]
+extra = ~/caches/*/*"
+  run_asimov
+  [[ "$status" -eq 0 ]] || return 1
+  [[ "$(count_exclusions)" -eq 0 ]]
+}
+
+@test "a directory argument with a newline is refused" {
+  mkdir -p "${HOME}/x"$'\n'"y"
+  run_asimov "${HOME}/x"$'\n'"y"
+  [[ "$status" -eq 1 ]] || return 1
+  [[ "$output" == *"newline"* ]]
 }
 
 # =============================================================================
@@ -1051,6 +1193,18 @@ dirs = ${external}"
   [[ "$(count_exclusions)" -eq 0 ]]
 }
 
+@test "--stats survives a subfolder that cannot be read" {
+  [[ "$(id -u)" -ne 0 ]] || skip "chmod-based tests are meaningless as root"
+  create_project "Code/app" "package.json" "node_modules"
+  mkdir "${HOME}/Code/app/node_modules/locked"
+  chmod 000 "${HOME}/Code/app/node_modules/locked"
+  run_asimov --dry-run --stats
+  chmod 700 "${HOME}/Code/app/node_modules/locked"
+  [[ "$status" -eq 0 ]] || return 1
+  [[ "$output" != *"syntax error"* ]] || return 1
+  [[ "$output" == *"Would exclude 1 directories"* ]]
+}
+
 @test "dry-run with --stats shows size in per-path output and total" {
   create_project "Code/My-Project" "package.json" "node_modules"
   run_asimov --dry-run --stats
@@ -1118,6 +1272,19 @@ dirs = ${external}"
   [[ "$output" == *"sudo tmutil removeexclusion -p ${HOME}/Deleted"* ]]
   # Read-only: the mock tmutil database is untouched.
   [[ "$(count_exclusions)" -eq 0 ]]
+}
+
+@test "prune knows a sticky path with non-ASCII letters exists" {
+  mkdir -p "${HOME}/Café"
+  write_sticky_exclusions "${HOME}/Café"
+  run_asimov prune
+  [[ "$output" == *"No stale exclusions"* ]]
+}
+
+@test "prune prints a removal command that is safe to paste" {
+  write_sticky_exclusions "${HOME}/Old stuff; x"
+  run_asimov prune
+  [[ "$output" == *"sudo tmutil removeexclusion -p ${HOME}/Old\\ stuff\\;\\ x"* ]]
 }
 
 @test "prune reports a clean bill of health when every sticky entry exists" {
@@ -1557,4 +1724,16 @@ extra = ${HOME}/Code"
   run_asimov --dry-run
   [[ "$output" == *"Would exclude: ${HOME}/Code/export"* ]] || return 1
   [[ ! -e "${HOME}/.config" ]]
+}
+
+@test "a dry run with --full-scan keeps the saved state" {
+  create_project "Code/app" "package.json" "node_modules"
+  run_asimov
+  local before
+  before="$(cat "${HOME}/.cache/asimov/excluded")"
+  [[ -n "$before" ]] || return 1
+
+  run_asimov --dry-run --full-scan
+  [[ "$status" -eq 0 ]] || return 1
+  [[ "$(cat "${HOME}/.cache/asimov/excluded")" == "$before" ]]
 }

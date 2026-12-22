@@ -7,6 +7,13 @@
 # Unrecognised sections and keys are ignored here and reported by `asimov doctor`,
 # so a typo is visible without breaking a run.
 
+# True when the value $1 is a "directory sentinel" pair: exactly two words.
+is_sentinel_pair() {
+    local -a words=()
+    read -ra words <<< "$1"
+    [[ ${#words[@]} -eq 2 ]]
+}
+
 # Populate ASIMOV_CONFIG_* from the config file. A missing file is not an error.
 load_config() {
     ASIMOV_CONFIG_FIXED_DIRS_ENABLED=false
@@ -40,6 +47,17 @@ load_config() {
             value="${value%"${value##*[![:space:]]}"}"
 
             case "${section}:${key}" in
+                sentinels:extra|sentinels:disabled)
+                    if ! is_sentinel_pair "$value"; then
+                        # doctor reports it as a problem of its own.
+                        [[ -n "$ASIMOV_QUIET" || "$ASIMOV_COMMAND" == doctor ]] || \
+                            msg_warn "asimov: [sentinels] ${key} needs a directory and a sentinel, skipping: '${value}'"
+                        continue
+                    fi
+                    ;;
+            esac
+
+            case "${section}:${key}" in
                 app_caches:enabled)
                     ASIMOV_CONFIG_APP_CACHES_ENABLED="$value"
                     ;;
@@ -50,18 +68,18 @@ load_config() {
                     ASIMOV_CONFIG_FIXED_DIRS_ENABLED="$value"
                     ;;
                 fixed_dirs:extra)
-                    value="${value/#\~/$HOME}"
+                    value="${value/#\~/$ASIMOV_ROOT}"
                     ASIMOV_CONFIG_EXTRA_FIXED_DIRS+=("$value")
                     ;;
                 markers:enabled)
                     ASIMOV_CONFIG_MARKERS_ENABLED="$value"
                     ;;
                 scan:extra)
-                    value="${value/#\~/$HOME}"
+                    value="${value/#\~/$ASIMOV_ROOT}"
                     ASIMOV_CONFIG_SCAN_DIRS+=("$value")
                     ;;
                 scan:dirs)
-                    value="${value/#\~/$HOME}"
+                    value="${value/#\~/$ASIMOV_ROOT}"
                     ASIMOV_CONFIG_SCAN_DIRS_ONLY+=("$value")
                     ;;
                 sentinels:extra)
@@ -71,7 +89,7 @@ load_config() {
                     ASIMOV_CONFIG_DISABLED_SENTINELS+=("$value")
                     ;;
                 skip_paths:extra)
-                    value="${value/#\~/$HOME}"
+                    value="${value/#\~/$ASIMOV_ROOT}"
                     ASIMOV_CONFIG_EXTRA_SKIP_PATHS+=("$value")
                     ;;
             esac

@@ -3,6 +3,13 @@
 #
 # What to scan, and the `find` expression used to scan it.
 
+# Print directory $1 as an absolute path without a trailing slash, so it compares
+# equal to the absolute paths in the cache. A symlink is kept as the user wrote it.
+# A directory that cannot be entered is printed unchanged.
+absolute_dir() {
+    (CDPATH='' cd -- "$1" 2>/dev/null && pwd) || printf '%s\n' "$1"
+}
+
 # Resolve the set of directories to scan into ASIMOV_SCAN_DIRS.
 #   - A positional CLI argument overrides everything: scan only that directory.
 #   - Otherwise, [scan] dirs in config (if set) is the exhaustive list of roots to
@@ -18,7 +25,13 @@ resolve_scan_dirs() {
             msg_error "asimov: not a directory: ${ASIMOV_SCAN_DIR}"
             exit 1
         fi
-        ASIMOV_SCAN_DIRS=("$ASIMOV_SCAN_DIR")
+        local absolute
+        absolute="$(absolute_dir "$ASIMOV_SCAN_DIR")"
+        if [[ "${ASIMOV_SCAN_DIR}${absolute}" == *$'\n'* ]]; then
+            msg_error "asimov: a directory with a newline in its path is not supported"
+            exit 1
+        fi
+        ASIMOV_SCAN_DIRS=("$absolute")
         return 0
     fi
 
@@ -33,7 +46,7 @@ resolve_scan_dirs() {
                     msg_warn "asimov: configured scan directory does not exist, skipping: ${scan_dir}"
                 continue
             fi
-            ASIMOV_SCAN_DIRS+=("$scan_dir")
+            ASIMOV_SCAN_DIRS+=("$(absolute_dir "$scan_dir")")
         done
 
         if [[ ${#ASIMOV_SCAN_DIRS[@]} -eq 0 ]]; then
@@ -48,7 +61,7 @@ resolve_scan_dirs() {
                     msg_warn "asimov: configured scan directory does not exist, skipping: ${scan_dir}"
                 continue
             fi
-            ASIMOV_SCAN_DIRS+=("$scan_dir")
+            ASIMOV_SCAN_DIRS+=("$(absolute_dir "$scan_dir")")
         done
     fi
 
@@ -82,8 +95,11 @@ prune_nested_scan_dirs() {
 # Already-excluded paths are NOT pruned here — they are filtered cheaply via grep in
 # exclude_paths_from_stdin instead, avoiding the O(dirs × prune_count) performance trap.
 # Result is stored in global find_parameters_skip.
+#
+# A name with a newline is pruned first: the output of find is read one path per
+# line, so `x<newline>/Users/me/Documents<newline>y` would name another folder.
 build_find_skip_params() {
-    find_parameters_skip=()
+    find_parameters_skip=( -not \( -name $'*\n*' -prune \) )
     local skip_dir
     for skip_dir in "${ASIMOV_SKIP_PATHS[@]}"; do
         find_parameters_skip+=( -not \( -path "${skip_dir}" -prune \) )
@@ -95,7 +111,9 @@ build_find_skip_params() {
 # name. All of them are checked by one -execdir, so a directory named `target`
 # (six sentinels) costs one process instead of six.
 #
-# A sentinel is handed to `sh -c` as a positional arg, never interpolated into the
+# /bin/bash, not sh: on macOS /bin/sh starts a second shell, which makes it slower.
+#
+# A sentinel is handed to it as a positional arg, never interpolated into the
 # script body, so a crafted sentinel (from the data file or from user config)
 # cannot inject shell commands. Only a sentinel containing `*` is glob-expanded
 # (unquoted $s); its value is never re-parsed as shell code.
@@ -108,7 +126,7 @@ append_find_vendor_clause() {
         sentinel_check=( -execdir test -e "$1" \; )
     else
         # shellcheck disable=SC2016
-        sentinel_check=( -execdir sh -c '
+        sentinel_check=( -execdir /bin/bash -c '
             for s; do
                 case $s in
                     *"*"*) for m in $s; do [ -e "$m" ] && exit 0; done ;;
@@ -119,7 +137,6 @@ append_find_vendor_clause() {
     fi
 
     find_parameters_vendor+=( -or \( \
-        -type d \
         -name "${dir_name}" \
         "${sentinel_check[@]}" \
         -prune \
@@ -195,6 +212,10 @@ build_find_vendor_params() {
         read -ra group <<< "${sentinels[$i]}"
         append_find_vendor_clause "${names[$i]}" "${group[@]}"
     done
+
+    # One -type d for all names. It must not cover the markers, which are files.
+    find_parameters_vendor=( -or \( -type d \( -false \
+        ${find_parameters_vendor[@]+"${find_parameters_vendor[@]}"} \) \) )
 
     build_find_marker_params
     find_parameters_vendor+=( ${find_parameters_marker[@]+"${find_parameters_marker[@]}"} )

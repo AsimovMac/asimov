@@ -27,22 +27,18 @@ expand_tm_path() {
         printf '%s\n' "${ASIMOV_ROOT}${rest}"
         return 0
     fi
-    home="$(dscl . -read "/Users/${user}" NFSHomeDirectory 2>/dev/null | sed -n 's/^NFSHomeDirectory: //p')"
+    home="$(user_home "$user")"
     [[ -n "$home" ]] || home="/Users/${user}"
     printf '%s\n' "${home}${rest}"
 }
 
 # Print the sticky exclusion list, one raw path per line.
-# `defaults` renders it as a plist array; strip the parentheses, indentation,
-# trailing commas, and surrounding quotes.
+# PlistBuddy prints an array as one indented line per item. `defaults read` escapes
+# every non-ASCII letter, which makes an existing path look stale.
 read_sticky_exclusions() {
     [[ -r "$ASIMOV_TM_PLIST" ]] || return 0
-    defaults read "${ASIMOV_TM_PLIST%.plist}" SkipPaths 2>/dev/null \
-        | sed -e '/^[[:space:]]*[()]/d' \
-              -e 's/^[[:space:]]*//' \
-              -e 's/[[:space:]]*,$//' \
-              -e 's/^"//' -e 's/"$//' \
-        | grep -v '^$' || true
+    /usr/libexec/PlistBuddy -c 'Print :SkipPaths' "$ASIMOV_TM_PLIST" 2>/dev/null \
+        | sed -n 's/^    //p' || true
 }
 
 # With [app_caches] off, print the app-cache folders Time Machine still excludes,
@@ -91,7 +87,8 @@ cmd_prune() {
         printf '\nThese are sticky exclusions (%stmutil addexclusion -p%s), which Asimov never sets.\n' \
             "$ASIMOV_COLOR_DIM" "$ASIMOV_COLOR_RESET"
         printf 'They persist after the directory is deleted. To remove one:\n\n'
-        printf '  sudo tmutil removeexclusion -p %s\n\n' "$(printf '%s' "$stale_paths" | head -1)"
+        # Expanded, because %q escapes the ~ of a "~user/…" entry.
+        printf '  sudo tmutil removeexclusion -p %q\n\n' "$(expand_tm_path "${stale_paths%%$'\n'*}")"
     elif [[ "$sticky_total" -gt 0 ]]; then
         printf '\n%s✓%s No stale exclusions. All %s sticky entries point at directories that exist.\n' \
             "$ASIMOV_COLOR_SUCCESS" "$ASIMOV_COLOR_RESET" "$sticky_total"
