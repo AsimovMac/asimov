@@ -4,8 +4,8 @@
 # The optional config file at ~/.config/asimov/config.
 #
 # Grammar: [section] headers, key = value lines, # comments, blank lines.
-# Unrecognised sections and keys are ignored here and reported by `asimov doctor`,
-# so a typo is visible without breaking a run.
+# Anything unrecognised, or a value Asimov cannot use, does not break a run. It is
+# collected in ASIMOV_CONFIG_PROBLEMS, which `asimov doctor` prints.
 
 # True when the value $1 is a "directory sentinel" pair: exactly two words.
 is_sentinel_pair() {
@@ -26,6 +26,7 @@ load_config() {
     ASIMOV_CONFIG_SCAN_DIRS=()
     ASIMOV_CONFIG_SCAN_DIRS_ONLY=()
     ASIMOV_CONFIG_EXTRA_SKIP_PATHS=()
+    ASIMOV_CONFIG_PROBLEMS=()
 
     [[ -f "$ASIMOV_CONFIG_FILE" ]] || return 0
 
@@ -38,6 +39,14 @@ load_config() {
 
         if [[ "$line" =~ ^\[([a-z_]+)\]$ ]]; then
             section="${BASH_REMATCH[1]}"
+            case "$section" in
+                app_caches|cache|fixed_dirs|markers|scan|sentinels|skip_paths) ;;
+                *)
+                    ASIMOV_CONFIG_PROBLEMS+=("unknown section [${section}] in ${ASIMOV_CONFIG_FILE}")
+                    # Its keys are the same fault, so they are not reported again.
+                    section=""
+                    ;;
+            esac
             continue
         fi
 
@@ -47,8 +56,13 @@ load_config() {
             value="${value%"${value##*[![:space:]]}"}"
 
             case "${section}:${key}" in
+                app_caches:enabled|cache:read|fixed_dirs:enabled|markers:enabled)
+                    [[ "$value" == "true" || "$value" == "false" ]] || \
+                        ASIMOV_CONFIG_PROBLEMS+=("[${section}] ${key} must be true or false, not '${value}', in ${ASIMOV_CONFIG_FILE}")
+                    ;;
                 sentinels:extra|sentinels:disabled)
                     if ! is_sentinel_pair "$value"; then
+                        ASIMOV_CONFIG_PROBLEMS+=("[sentinels] ${key} needs a directory and a sentinel, not '${value}', in ${ASIMOV_CONFIG_FILE}")
                         # doctor reports it as a problem of its own.
                         [[ -n "$ASIMOV_QUIET" || "$ASIMOV_COMMAND" == doctor ]] || \
                             msg_warn "asimov: [sentinels] ${key} needs a directory and a sentinel, skipping: '${value}'"
@@ -91,6 +105,10 @@ load_config() {
                 skip_paths:extra)
                     value="${value/#\~/$ASIMOV_ROOT}"
                     ASIMOV_CONFIG_EXTRA_SKIP_PATHS+=("$value")
+                    ;;
+                *)
+                    [[ -z "$section" ]] || \
+                        ASIMOV_CONFIG_PROBLEMS+=("unknown key '${key}' under [${section}] in ${ASIMOV_CONFIG_FILE}")
                     ;;
             esac
         fi

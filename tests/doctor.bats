@@ -22,40 +22,28 @@ require_non_root() {
 # Plumbing
 # =============================================================================
 
-@test "doctor runs and exits 0 on a clean system" {
+@test "doctor finds nothing wrong on a clean system, and changes nothing" {
+  create_project "Code/My-Project" "package.json" "node_modules"
+  # Never a literal version: that breaks on every release.
+  run_asimov --version
+  local version="$output" expected
+  [[ -n "$version" ]] || return 1
+
   run_asimov doctor
-  [[ "$status" -eq 0 ]]
+  [[ "$status" -eq 0 ]] || return 1
+  for expected in "asimov ${version}" "not scheduled" "no cache yet" "using defaults" \
+      "tmutil can read exclusions" "No problems found"; do
+    [[ "$output" == *"$expected"* ]] || { echo "missing: ${expected}"; return 1; }
+  done
+  [[ "$output" != *"shadow"* ]] || return 1
+  [[ ! -e "${HOME}/.cache/asimov/paths" ]] || return 1
+  [[ "$(count_exclusions)" -eq 0 ]]
 }
 
 @test "doctor is listed in the help output" {
   run_asimov --help
   [[ "$status" -eq 0 ]]
   [[ "$output" == *"asimov doctor"* ]]
-}
-
-@test "doctor reports the running version" {
-  # Derived from the script, never hardcoded: a literal here breaks on every
-  # release, which is exactly what it did on the bump to 0.11.0.
-  run_asimov --version
-  local version="$output"
-  [[ -n "$version" ]]
-
-  run_asimov doctor
-  [[ "$output" == *"$version"* ]]
-}
-
-@test "doctor never modifies Time Machine exclusions" {
-  create_project "Code/My-Project" "package.json" "node_modules"
-
-  run_asimov doctor
-
-  [[ "$(count_exclusions)" -eq 0 ]]
-  refute_excluded "${HOME}/Code/My-Project/node_modules"
-}
-
-@test "doctor does not create a cache" {
-  run_asimov doctor
-  [[ ! -e "${HOME}/.cache/asimov/paths" ]]
 }
 
 @test "doctor --quiet prints nothing when everything is healthy" {
@@ -68,29 +56,17 @@ require_non_root() {
 # Install / shadowed binaries
 # =============================================================================
 
-@test "doctor flags an older asimov shadowing the one that is running" {
+@test "doctor flags an older asimov shadowing the one that is running, without executing it" {
   shadow_asimov_binary "0.3.0" >/dev/null
 
   run_asimov doctor
 
-  [[ "$status" -eq 1 ]]
-  [[ "$output" == *"shadow"* ]]
-  [[ "$output" == *"0.3.0"* ]]
-}
-
-@test "doctor reads the shadowing binary's version without executing it" {
-  shadow_asimov_binary "0.3.0" >/dev/null
-
-  run_asimov doctor
-
+  [[ "$status" -eq 1 ]] || return 1
+  [[ "$output" == *"shadow"* ]] || return 1
+  [[ "$output" == *"0.3.0"* ]] || return 1
   # The stub screams if it is ever run. v0.3.0 parses no arguments at all, so
   # executing it to ask its version would start a real scan instead.
   [[ "$output" != *"STUB WAS EXECUTED"* ]]
-}
-
-@test "doctor is clean when no other asimov is on PATH" {
-  run_asimov doctor
-  [[ "$output" != *"shadow"* ]]
 }
 
 # =============================================================================
@@ -136,32 +112,21 @@ require_non_root() {
 
   run_asimov doctor
 
-  [[ "$status" -eq 1 ]]
-  [[ "$output" == *"homebrew.mxcl.asimov"* ]]
-  [[ "$output" == *"/opt/homebrew/Cellar/asimov/0.3.0/bin/asimov"* ]]
-  [[ "$output" == *"no longer exists"* ]]
+  [[ "$status" -eq 1 ]] || return 1
+  [[ "$output" == *"homebrew.mxcl.asimov: its program /opt/homebrew/Cellar/asimov/0.3.0/bin/asimov no longer exists"* ]] || return 1
+  [[ "$output" == *"launchctl bootout"*"homebrew.mxcl.asimov"* ]] || return 1
+  [[ "$output" == *"1 problem found"* ]]
 }
 
-@test "doctor flags a ProgramArguments plist whose program no longer exists" {
+@test "doctor flags a ProgramArguments plist whose program no longer exists, and suggests brew services cleanup" {
   write_launch_agent_with_args "sh.brew.asimov" "/opt/homebrew/Cellar/asimov/0.3.0/bin/asimov"
   set_loaded_agents "sh.brew.asimov"
 
   run_asimov doctor
 
-  [[ "$status" -eq 1 ]]
-  [[ "$output" == *"sh.brew.asimov"* ]]
-  [[ "$output" == *"/opt/homebrew/Cellar/asimov/0.3.0/bin/asimov"* ]]
-  [[ "$output" == *"no longer exists"* ]]
-}
-
-@test "doctor suggests brew services cleanup when the brew schedule's program is gone" {
-  write_launch_agent_with_args "sh.brew.asimov" "/opt/homebrew/Cellar/asimov/0.3.0/bin/asimov"
-  set_loaded_agents "sh.brew.asimov"
-
-  run_asimov doctor
-
-  [[ "$status" -eq 1 ]]
-  [[ "$output" == *"brew services cleanup"* ]]
+  [[ "$status" -eq 1 ]] || return 1
+  [[ "$output" == *"sh.brew.asimov: its program /opt/homebrew/Cellar/asimov/0.3.0/bin/asimov no longer exists"* ]] || return 1
+  [[ "$output" == *"brew services cleanup"* ]] || return 1
   [[ "$output" != *"rm ${HOME}/Library/LaunchAgents/sh.brew.asimov.plist"* ]]
 }
 
@@ -186,16 +151,6 @@ require_non_root() {
 
   [[ "$status" -eq 1 ]]
   [[ "$output" == *"two schedules"* || "$output" == *"more than one"* ]]
-}
-
-@test "doctor prints the bootout command for an orphaned agent" {
-  write_launch_agent "homebrew.mxcl.asimov" "/gone/asimov"
-  set_loaded_agents "homebrew.mxcl.asimov"
-
-  run_asimov doctor
-
-  [[ "$output" == *"launchctl bootout"* ]]
-  [[ "$output" == *"homebrew.mxcl.asimov"* ]]
 }
 
 @test "doctor flags a root brew schedule and prints the move to your user" {
@@ -224,12 +179,6 @@ require_non_root() {
   [[ "$output" != *"sudo brew services stop"* ]]
 }
 
-@test "doctor says so when nothing is scheduled" {
-  run_asimov doctor
-  [[ "$status" -eq 0 ]]
-  [[ "$output" == *"not scheduled"* ]]
-}
-
 @test "doctor treats an unloaded legacy agent as a leftover to remove" {
   write_launch_agent "com.django23.asimov" "$(command -v bash)"
   set_loaded_agents
@@ -249,16 +198,8 @@ require_non_root() {
 
   run_asimov doctor
 
+  [[ "$output" == *"not loaded"* ]] || return 1
   [[ "$output" == *"bootstrap"* ]]
-}
-
-@test "doctor flags a plist that is installed but not loaded" {
-  write_launch_agent "com.stevegrunwell.asimov" "$(command -v bash)"
-  set_loaded_agents
-
-  run_asimov doctor
-
-  [[ "$output" == *"not loaded"* ]]
 }
 
 # =============================================================================
@@ -333,12 +274,6 @@ require_non_root() {
   run_asimov doctor
 
   [[ "$output" == *"last scan"* ]]
-}
-
-@test "doctor reports no cache yet as healthy, not a problem" {
-  run_asimov doctor
-  [[ "$status" -eq 0 ]]
-  [[ "$output" == *"no cache yet"* ]]
 }
 
 # =============================================================================
@@ -435,21 +370,9 @@ enabled = true"
   [[ "$output" == *"fixed_dris"* ]]
 }
 
-@test "doctor reports the default when there is no config file" {
-  run_asimov doctor
-  [[ "$status" -eq 0 ]]
-  [[ "$output" == *"defaults"* ]]
-}
-
 # =============================================================================
 # Time Machine
 # =============================================================================
-
-@test "doctor reports tmutil as reachable" {
-  run_asimov doctor
-  [[ "$status" -eq 0 ]]
-  [[ "$output" == *"Time Machine"* ]]
-}
 
 @test "doctor flags tmutil being unable to read exclusions" {
   ASIMOV_TEST_TMUTIL_ISEXCLUDED_FAIL=1
@@ -464,20 +387,6 @@ enabled = true"
 # =============================================================================
 # Summary
 # =============================================================================
-
-@test "doctor summarises the problem count" {
-  write_launch_agent "homebrew.mxcl.asimov" "/gone/asimov"
-  set_loaded_agents "homebrew.mxcl.asimov"
-
-  run_asimov doctor
-
-  [[ "$output" == *"1 problem"* ]]
-}
-
-@test "doctor says everything checks out when healthy" {
-  run_asimov doctor
-  [[ "$output" == *"No problems found"* ]]
-}
 
 @test "doctor accepts [markers] enabled" {
   write_config "[markers]

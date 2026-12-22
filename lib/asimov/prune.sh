@@ -47,14 +47,14 @@ leftover_app_cache_exclusions() {
     [[ "$ASIMOV_CONFIG_APP_CACHES_ENABLED" == "true" ]] && return 0
     load_app_caches
 
-    local entry dir
-    for entry in "${ASIMOV_APP_CACHE_DIRS[@]}"; do
+    local entry paths statuses
+    paths="$(for entry in "${ASIMOV_APP_CACHE_DIRS[@]}"; do
         expand_fixed_dir "$entry"
-    done | sort -u | dedup_nested_paths | while IFS= read -r dir; do
-        if tmutil isexcluded "$dir" 2>/dev/null | grep -Fq '[Excluded]'; then
-            printf '%s\n' "$dir"
-        fi
-    done
+    done | sort -u | dedup_nested_paths)"
+    [[ -n "$paths" ]] || return 0
+    statuses="$(tmutil_statuses "$paths")" || return 0
+    paste -d '\t' <(printf '%s\n' "$statuses") <(printf '%s\n' "$paths") \
+        | awk -F '\t' '$1 == "[Excluded" { sub(/^[^\t]*\t/, ""); print }'
 }
 
 cmd_prune() {

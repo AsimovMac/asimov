@@ -8,6 +8,46 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 
 ### Added
 
+### Changed
+
+### Fixed
+
+### Removed
+
+## [0.13.0] — 2026-12-22
+
+Asimov now finds more, runs faster and tells you when something is off. Your config keeps
+working.
+
+- **Mark a folder yourself.** Put a `.nobackup` file in it and Asimov leaves it out of your
+  backups. Folders that a tool marks as a cache with `CACHEDIR.TAG` count too. On for new
+  installs, one setting to turn on if you upgrade.
+- **More caches, if you want them.** App caches of Slack, Chrome, VS Code and Spotify, and tool
+  caches of Cargo, pnpm, Bun, Dart and the Android SDK.
+- **Hide dependency folders from Spotlight** with `sudo asimov spotlight`.
+- **See what is kept out of your backups** with `asimov list`.
+- **Faster runs**, and projects in folders that Spotlight does not index are found too.
+- **Safer.** Asimov no longer uses root rights in your home folder, and `asimov doctor` finds more
+  problems and shows the fix.
+
+Upgrading? [UPGRADING.md](https://github.com/AsimovMac/asimov/blob/main/UPGRADING.md) has the
+command and what changes by itself.
+
+Thank you @dyankov91, @exalted, @gaboe, @huyz, @itopaloglu83, @jag-k, @JDENredden, @jkp, @jonnitto,
+@lloydmarquart, @mgrupenhoff, @nickv2002, @Odrin, @rgant, @romamo, @sertal70 and @tplk for the
+code, the reports and the ideas. This release is as much yours as mine.
+
+### Added
+
+- Marker files: folders that contain a valid `CACHEDIR.TAG` or a `.nobackup` file are left out
+  of your backups. Tools such as mypy, ruff, pytest, uv and Cargo write the tag into their
+  caches; `.nobackup` is for folders you pick yourself. On for new installs. If you upgrade,
+  nothing changes until you set `[markers] enabled = true`. Thanks @romamo and @itopaloglu83
+  ([#143](https://github.com/AsimovMac/asimov/issues/143),
+  [#142](https://github.com/AsimovMac/asimov/issues/142)).
+- `asimov list`: show the directories Asimov keeps out of your backups, one path per line. It
+  asks Time Machine about each one, needs no `sudo` and scans nothing
+  ([#113](https://github.com/AsimovMac/asimov/issues/113)).
 - More opt-in global caches: rustup toolchains, Cargo (`registry`, `git`), Dart pub
   (`hosted`, `git`), pnpm, Bun and the Android SDK. If you already set
   `[fixed_dirs] enabled = true`, the next run excludes them. Thanks @romamo
@@ -20,16 +60,18 @@ This project adheres to [Semantic Versioning](http://semver.org/).
   [#120](https://github.com/AsimovMac/asimov/pull/120)).
 - `[scan] dirs` config key: an exhaustive list of scan roots, unlike `[scan] extra` which
   adds to home. Home is scanned only if you list it yourself, so you can scan just
-  `~/Code` instead of all of home
-  ([#129](https://github.com/AsimovMac/asimov/issues/129)).
+  `~/Code` instead of all of home. Thanks @huyz
+  ([#129](https://github.com/AsimovMac/asimov/issues/129),
+  [#130](https://github.com/AsimovMac/asimov/pull/130)).
 - `[cache] read = false` config key: every run, the scheduled one included, does a full
   scan as if `--no-read-cache` were passed. A cached run's Spotlight top-up misses some
-  new projects, such as dot-named directories
-  ([#147](https://github.com/AsimovMac/asimov/issues/147)).
+  new projects, such as dot-named directories. Thanks @mgrupenhoff, and @rgant for the
+  diagnosis ([#147](https://github.com/AsimovMac/asimov/issues/147),
+  [#150](https://github.com/AsimovMac/asimov/pull/150)).
 - `asimov doctor` reports a `[cache] read` value other than `true` or `false`.
 - `[fixed_dirs] extra` accepts globs (`*`, `?`, `[...]`), so one line covers every
-  browser profile: `~/Library/Application Support/Google/Chrome/*/Service Worker/CacheStorage`
-  ([#146](https://github.com/AsimovMac/asimov/issues/146)).
+  browser profile: `~/Library/Application Support/Google/Chrome/*/Service Worker/CacheStorage`.
+  Thanks @romamo ([#146](https://github.com/AsimovMac/asimov/issues/146)).
 - `[app_caches] enabled = true` config key: exclude the caches that Electron apps,
   Chromium browsers and Spotify keep in `~/Library/Application Support`, such as HTTP,
   GPU and service-worker caches. Off by default. The list lives in `data/app-caches.tsv`
@@ -43,9 +85,19 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 
 ### Changed
 
+- `sudo asimov`, or a schedule that runs as root, now restarts itself as your own user. Only
+  `sudo asimov spotlight` still uses root, for the system file it changes. Folders that only
+  root can write to are no longer excluded: use `sudo tmutil addexclusion <folder>` for those.
+- `asimov <directory>` no longer writes the path cache. If you only scan one folder, set
+  `[scan] dirs` and run plain `asimov`.
+- The curl installer installs the latest release instead of `main`, and changes nothing when
+  the download is incomplete. Set `ASIMOV_REF` for a beta or `main`.
+- Runs are faster: known paths are filtered with one `awk` instead of two slow `grep` calls.
 - Full scans start one process per matching directory instead of one per sentinel, so a
   folder named `target`, `build` or `bin` is checked once. About 2x faster on a synthetic
   home with 200 projects.
+- A scan asks Time Machine about all new directories in one `tmutil` call instead of one
+  call per directory. Thanks @jkp ([#148](https://github.com/AsimovMac/asimov/pull/148)).
 - Errors and warnings now start with a marker (red `✗`, yellow `⚠`), and their colours follow
   whether stderr is a terminal, not stdout. The message text is unchanged.
 - **Upgrade note:** a `[fixed_dirs] extra` path with `*`, `?` or `[` that does not exist as
@@ -53,6 +105,29 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 
 ### Fixed
 
+- A newline in a folder name could exclude another folder from your backup.
+- State files in `~/.cache/asimov` stay yours after a run as root
+  ([#122](https://github.com/AsimovMac/asimov/issues/122), [#145](https://github.com/AsimovMac/asimov/issues/145)).
+- A `[sentinels]` rule with one word stopped every run. It is now skipped with a warning, and
+  `asimov doctor` names it.
+- A run that crashes no longer exits with status 0 on the system bash.
+- `asimov --full-scan <directory>` keeps what is known about the rest of your home folder, and
+  `--dry-run --full-scan` changes nothing.
+- A normal run follows changes to `[sentinels] disabled`, `[skip_paths]` and `[markers]`, and notices
+  a sentinel or marker that is gone. A folder you opted out of is not excluded again.
+- A cached run notices a sentinel that was added later, and supports globs in directory names.
+- Trailing slashes, relative paths, symlinked scan roots, spaces and accents in paths work in
+  every command, and printed commands are quoted.
+- `make install PREFIX=...` and `make uninstall PREFIX=...` leave the schedule of another
+  install alone.
+- A folder that failed on a `tmutil` error, such as one in `~/Documents` during a scheduled
+  run, is tried again on the next run instead of being skipped until `--full-scan`. Entries
+  left by older versions are tried again too. `asimov doctor` lists what the last run could
+  not exclude, and the README explains which folders a scheduled run cannot reach. Thanks
+  @tplk ([#140](https://github.com/AsimovMac/asimov/issues/140)).
+- `make install` now puts the schedule in `~/Library/LaunchAgents`, so it survives a logout, a
+  restart and moving the clone. Under `sudo` it prints the commands to schedule it as
+  yourself.
 - Cached runs now find new projects in folders that Spotlight does not index, such as a
   `~/Code` on its privacy list. Asimov searches those folders directly and checks once a
   week which ones they are. Thanks @gaboe
@@ -61,21 +136,29 @@ This project adheres to [Semantic Versioning](http://semver.org/).
   every new path was written into a pipe the same process only read afterwards. Thanks
   @dyankov91 for the diagnosis ([#138](https://github.com/AsimovMac/asimov/issues/138)).
 - `asimov doctor` now flags a schedule that runs as root from `/Library/LaunchDaemons`
-  (`sudo brew services start asimov`) and prints the steps to move it to your user
-  ([#145](https://github.com/AsimovMac/asimov/issues/145)).
+  (`sudo brew services start asimov`) and prints the steps to move it to your user.
+  Thanks @romamo ([#145](https://github.com/AsimovMac/asimov/issues/145)).
 - `asimov doctor` now recognizes the scheduled launch agent created by modern Homebrew services
   (`sh.brew.asimov`), which was previously reported as "not scheduled". Plists defining their binary
-  under `ProgramArguments` instead of `Program` are also now handled properly ([#134](https://github.com/AsimovMac/asimov/issues/134)).
+  under `ProgramArguments` instead of `Program` are also now handled properly. Thanks @Odrin,
+  and @exalted for the report ([#134](https://github.com/AsimovMac/asimov/issues/134),
+  [#137](https://github.com/AsimovMac/asimov/pull/137)).
 - The remote installer could miss an already-loaded schedule and skip unloading it, because
   `grep -q` in a pipe can make the pipe fail under `pipefail`.
 - Sentinel matches nested under directories configured with `[fixed_dirs] extra` are now
   skipped, avoiding redundant per-directory Time Machine exclusions before the configured
-  parent directory is excluded ([#132](https://github.com/AsimovMac/asimov/issues/132)).
+  parent directory is excluded. Thanks @jag-k
+  ([#132](https://github.com/AsimovMac/asimov/issues/132),
+  [#133](https://github.com/AsimovMac/asimov/pull/133)).
 - A directory that is deleted and recreated (`rm -rf node_modules && npm install`) is
-  excluded again on the next run, instead of staying in backups until `--no-read-cache`
-  ([#139](https://github.com/AsimovMac/asimov/issues/139)).
+  excluded again on the next run, instead of staying in backups until `--no-read-cache`.
+  Thanks @tplk ([#139](https://github.com/AsimovMac/asimov/issues/139),
+  [#141](https://github.com/AsimovMac/asimov/pull/141)).
 
 ### Removed
+
+- The `NAME=` option of `make install` and `make uninstall`. Use `PREFIX=` for a separate
+  install.
 
 ## [0.12.0] — 2026-07-30
 
@@ -448,7 +531,8 @@ v0.8.0, after a `v0.9.0-beta.1`/`beta.2` testing round.
 Initial public release.
 
 
-[Unreleased]: https://github.com/AsimovMac/asimov/compare/v0.12.0...main
+[Unreleased]: https://github.com/AsimovMac/asimov/compare/v0.13.0...main
+[0.13.0]: https://github.com/AsimovMac/asimov/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/AsimovMac/asimov/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/AsimovMac/asimov/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/AsimovMac/asimov/compare/v0.8.0...v0.10.0

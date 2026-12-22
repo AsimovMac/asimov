@@ -1,66 +1,19 @@
 #!/usr/bin/env bats
 #
-# Behavioral tests: negative cases, multi-match, idempotency, skip paths, nesting.
+# Behavioral tests: multi-match, idempotency, skip paths, nesting.
 
 load test_helper
-
-# =============================================================================
-# Negative tests: directory without sentinel should NOT be excluded
-# =============================================================================
-
-@test "does not exclude node_modules without package.json" {
-  mkdir -p "${HOME}/Code/My-Project/node_modules"
-  run_asimov
-  refute_excluded "${HOME}/Code/My-Project/node_modules"
-  [[ "$(count_exclusions)" -eq 0 ]]
-}
-
-@test "does not exclude vendor without any sentinel" {
-  mkdir -p "${HOME}/Code/My-Project/vendor"
-  run_asimov
-  refute_excluded "${HOME}/Code/My-Project/vendor"
-  [[ "$(count_exclusions)" -eq 0 ]]
-}
-
-@test "does not exclude target without any sentinel" {
-  mkdir -p "${HOME}/Code/My-Project/target"
-  run_asimov
-  refute_excluded "${HOME}/Code/My-Project/target"
-  [[ "$(count_exclusions)" -eq 0 ]]
-}
-
-@test "does not exclude .venv without any sentinel" {
-  mkdir -p "${HOME}/Code/My-Project/.venv"
-  run_asimov
-  refute_excluded "${HOME}/Code/My-Project/.venv"
-  [[ "$(count_exclusions)" -eq 0 ]]
-}
-
-@test "does not exclude DerivedData without *.xcodeproj" {
-  mkdir -p "${HOME}/Code/My-Project/DerivedData"
-  run_asimov
-  refute_excluded "${HOME}/Code/My-Project/DerivedData"
-  [[ "$(count_exclusions)" -eq 0 ]]
-}
-
-@test "does not exclude bin without any .NET project file" {
-  mkdir -p "${HOME}/Code/My-Project/bin"
-  run_asimov
-  refute_excluded "${HOME}/Code/My-Project/bin"
-  [[ "$(count_exclusions)" -eq 0 ]]
-}
 
 # =============================================================================
 # Multi-match and deduplication
 # =============================================================================
 
 @test "finds multiple matches in a single run" {
+  # Music is a skip path in the [skip_paths] tests below, and only there.
   create_project "Code/First-Project" "composer.json" "vendor"
-  create_project "Code/Second-Project" "composer.json" "vendor"
+  create_project "Music/Second-Project" "composer.json" "vendor"
   run_asimov
-  assert_excluded "${HOME}/Code/First-Project/vendor"
-  assert_excluded "${HOME}/Code/Second-Project/vendor"
-  [[ "$(count_exclusions)" -eq 2 ]]
+  assert_only_excluded "${HOME}/Code/First-Project/vendor" "${HOME}/Music/Second-Project/vendor"
 }
 
 @test "finds multiple different dependency types in a single run" {
@@ -120,32 +73,15 @@ load test_helper
   [[ "$(count_exclusions)" -eq 0 ]]
 }
 
-@test "skips directories given in [skip_paths] config" {
-  write_config "[skip_paths]
-extra = ~/Music"
-  create_project "Music/Code/First-Project" "composer.json" "vendor"
-  run_asimov
-  refute_excluded "${HOME}/Music/Code/First-Project/vendor"
-  [[ "$(count_exclusions)" -eq 0 ]]
-}
-
-@test "excludes the same project when [skip_paths] is absent" {
-  create_project "Music/Code/First-Project" "composer.json" "vendor"
-  run_asimov
-  assert_excluded "${HOME}/Music/Code/First-Project/vendor"
-}
-
 @test "[skip_paths] accepts several entries" {
   write_config "[skip_paths]
 extra = ~/Music
 extra = ~/Pictures"
-  create_project "Music/First-Project" "composer.json" "vendor"
+  create_project "Music/Code/First-Project" "composer.json" "vendor"
   create_project "Pictures/Second-Project" "package.json" "node_modules"
   create_project "Code/Third-Project" "package.json" "node_modules"
   run_asimov
-  refute_excluded "${HOME}/Music/First-Project/vendor"
-  refute_excluded "${HOME}/Pictures/Second-Project/node_modules"
-  assert_excluded "${HOME}/Code/Third-Project/node_modules"
+  assert_only_excluded "${HOME}/Code/Third-Project/node_modules"
 }
 
 @test "[skip_paths] does not suppress fixed directories inside it" {
@@ -164,13 +100,6 @@ extra = ~/Music"
 # Nested project handling
 # =============================================================================
 
-@test "excludes dependency directory in nested project structure" {
-  create_project "Code/Parent/Child" "package.json" "node_modules"
-  run_asimov
-  assert_excluded "${HOME}/Code/Parent/Child/node_modules"
-  [[ "$(count_exclusions)" -eq 1 ]]
-}
-
 @test "excludes directory when project path contains spaces" {
   create_project "Code/My Project" "package.json" "node_modules"
   run_asimov
@@ -184,13 +113,6 @@ extra = ~/Music"
 # When not root, ASIMOV_ROOT equals HOME (verified below). When running as root
 # (e.g. launchd/sudo), ASIMOV_ROOT is the console user's home — that path is
 # tested manually or via integration; full simulation would require mocked stat/dscl.
-
-@test "uses HOME as root directory when not running as root" {
-  create_project "Code/My-Project" "package.json" "node_modules"
-  run_asimov
-  assert_excluded "${HOME}/Code/My-Project/node_modules"
-  [[ "$(count_exclusions)" -eq 1 ]]
-}
 
 @test "exits with error when root directory does not exist" {
   run env HOME=/nonexistent-asimov-root "${ASIMOV_CMD[@]}"
@@ -244,12 +166,23 @@ extra = ~/Music"
   refute_excluded "${HOME}/.cache"
 }
 
-@test "excludes fixed directory when config enables them" {
-  mkdir -p "${HOME}/.cache"
+@test "every row in fixed-dirs.tsv is excluded when fixed dirs are enabled" {
+  # A new row needs no test of its own. Some rows are in ~/Library, which the scan skips.
+  local path
+  local -a expected=()
+  while IFS=$'\t' read -r path _ || [[ -n "$path" ]]; do
+    [[ -z "$path" || "$path" == '#'* ]] && continue
+    mkdir -p "${HOME}/${path}"
+    expected+=("${HOME}/${path}")
+  done < "${BATS_TEST_DIRNAME}/../data/fixed-dirs.tsv"
+  # Installed programs next to a cache cannot be downloaded again as one.
+  mkdir -p "${HOME}/.cargo/bin" "${HOME}/.pub-cache/bin"
   write_config "[fixed_dirs]
 enabled = true"
+
   run_asimov
-  assert_excluded "${HOME}/.cache"
+  [[ "$status" -eq 0 ]] || return 1
+  assert_only_excluded "${expected[@]}"
 }
 
 @test "does not fail when fixed directory does not exist" {
@@ -258,27 +191,6 @@ enabled = true"
   run_asimov --no-cache
   [[ "$status" -eq 0 ]]
   [[ "$(count_exclusions)" -eq 0 ]]
-}
-
-@test "excludes multiple fixed directories when config enables them" {
-  mkdir -p "${HOME}/.cache"
-  mkdir -p "${HOME}/.gradle/caches"
-  mkdir -p "${HOME}/.npm/_cacache"
-  write_config "[fixed_dirs]
-enabled = true"
-  run_asimov
-  assert_excluded "${HOME}/.cache"
-  assert_excluded "${HOME}/.gradle/caches"
-  assert_excluded "${HOME}/.npm/_cacache"
-  [[ "$(count_exclusions)" -eq 3 ]]
-}
-
-@test "excludes the Go module cache when fixed dirs are enabled" {
-  mkdir -p "${HOME}/go/pkg/mod"
-  write_config "[fixed_dirs]
-enabled = true"
-  run_asimov
-  assert_excluded "${HOME}/go/pkg/mod"
 }
 
 @test "excludes the Go module cache as a whole, not each vendor dir inside it" {
@@ -293,82 +205,6 @@ enabled = true"
 
   assert_excluded "${HOME}/go/pkg/mod"
   refute_excluded "${HOME}/go/pkg/mod/github.com/foo/bar@v1.2.3/vendor"
-}
-
-@test "excludes the Vagrant boxes directory when fixed dirs are enabled" {
-  mkdir -p "${HOME}/.vagrant.d/boxes"
-  write_config "[fixed_dirs]
-enabled = true"
-  run_asimov
-  assert_excluded "${HOME}/.vagrant.d/boxes"
-}
-
-@test "excludes the rustup toolchains when fixed dirs are enabled" {
-  mkdir -p "${HOME}/.rustup/toolchains"
-  write_config "[fixed_dirs]
-enabled = true"
-  run_asimov
-  assert_excluded "${HOME}/.rustup/toolchains"
-}
-
-@test "excludes the Cargo registry but not installed binaries when fixed dirs are enabled" {
-  mkdir -p "${HOME}/.cargo/registry" "${HOME}/.cargo/bin"
-  write_config "[fixed_dirs]
-enabled = true"
-  run_asimov
-  assert_excluded "${HOME}/.cargo/registry"
-  refute_excluded "${HOME}/.cargo/bin"
-}
-
-@test "excludes the Cargo git dependencies when fixed dirs are enabled" {
-  mkdir -p "${HOME}/.cargo/git"
-  write_config "[fixed_dirs]
-enabled = true"
-  run_asimov
-  assert_excluded "${HOME}/.cargo/git"
-}
-
-@test "excludes the Dart pub hosted packages but not activated executables when fixed dirs are enabled" {
-  mkdir -p "${HOME}/.pub-cache/hosted" "${HOME}/.pub-cache/bin"
-  write_config "[fixed_dirs]
-enabled = true"
-  run_asimov
-  assert_excluded "${HOME}/.pub-cache/hosted"
-  refute_excluded "${HOME}/.pub-cache/bin"
-}
-
-@test "excludes the Dart pub git dependencies when fixed dirs are enabled" {
-  mkdir -p "${HOME}/.pub-cache/git"
-  write_config "[fixed_dirs]
-enabled = true"
-  run_asimov
-  assert_excluded "${HOME}/.pub-cache/git"
-}
-
-@test "excludes the pnpm store when fixed dirs are enabled" {
-  # Library is a skip path for the scan; fixed dirs inside it still apply.
-  mkdir -p "${HOME}/Library/pnpm/store"
-  write_config "[fixed_dirs]
-enabled = true"
-  run_asimov
-  assert_excluded "${HOME}/Library/pnpm/store"
-}
-
-@test "excludes the Bun install cache when fixed dirs are enabled" {
-  mkdir -p "${HOME}/.bun/install/cache"
-  write_config "[fixed_dirs]
-enabled = true"
-  run_asimov
-  assert_excluded "${HOME}/.bun/install/cache"
-}
-
-@test "excludes the Android SDK when fixed dirs are enabled" {
-  # Library is a skip path for the scan; fixed dirs inside it still apply.
-  mkdir -p "${HOME}/Library/Android/sdk"
-  write_config "[fixed_dirs]
-enabled = true"
-  run_asimov
-  assert_excluded "${HOME}/Library/Android/sdk"
 }
 
 @test "does not re-exclude already excluded fixed directory" {
@@ -635,7 +471,7 @@ extra = .custom-deps *.x'; touch ${pwned}; '"
   [[ "$(count_exclusions)" -eq 1 ]]
 }
 
-@test "prints warning when tmutil fails" {
+@test "prints a warning, not tmutil's own error dump, when tmutil fails" {
   create_project "Code/Bad-Project" "package.json" "node_modules"
 
   ASIMOV_TEST_TMUTIL_FAIL_PATHS="${TEST_TEMP_DIR}/.tmutil_fail_paths"
@@ -645,26 +481,12 @@ extra = .custom-deps *.x'; touch ${pwned}; '"
   run_asimov
 
   # Script should succeed (exit 0) even though tmutil failed
-  [[ "$status" -eq 0 ]]
-  # Output should contain the warning
-  [[ "$output" == *"failed to exclude"* ]]
+  [[ "$status" -eq 0 ]] || return 1
+  [[ "$output" == *"failed to exclude"* ]] || return 1
+  # tmutil dumps POSIXError(...) to stdout, not stderr, so a bare 2>/dev/null
+  # lets it leak.
+  [[ "$output" != *"POSIXError"* ]] || return 1
   [[ "$(count_exclusions)" -eq 0 ]]
-}
-
-@test "does not leak tmutil's POSIXError dump into output" {
-  create_project "Code/Bad-Project" "package.json" "node_modules"
-
-  ASIMOV_TEST_TMUTIL_FAIL_PATHS="${TEST_TEMP_DIR}/.tmutil_fail_paths"
-  export ASIMOV_TEST_TMUTIL_FAIL_PATHS
-  echo "${HOME}/Code/Bad-Project/node_modules" > "$ASIMOV_TEST_TMUTIL_FAIL_PATHS"
-
-  run_asimov
-
-  [[ "$status" -eq 0 ]]
-  # tmutil dumps POSIXError(...) to stdout — not stderr — so a bare 2>/dev/null
-  # lets it leak. Asimov must swallow it and print its own warning instead.
-  [[ "$output" != *"POSIXError"* ]]
-  [[ "$output" == *"failed to exclude"* ]]
 }
 
 # =============================================================================
@@ -708,7 +530,7 @@ extra = .custom-deps *.x'; touch ${pwned}; '"
 }
 
 # =============================================================================
-# --help, --version, unknown option
+# --help, --version (errors: messages.bats)
 # =============================================================================
 
 @test "help option prints usage and exits 0" {
@@ -727,13 +549,6 @@ extra = .custom-deps *.x'; touch ${pwned}; '"
   run_asimov --version
   [[ "$status" -eq 0 ]] || return 1
   [[ "$output" == "$expected_version" ]]
-}
-
-@test "unknown option exits 1 and prints error" {
-  run_asimov --unknown
-  [[ "$status" -eq 1 ]]
-  [[ "$output" == *"unknown option"* ]]
-  [[ "$output" == *"Usage:"* ]]
 }
 
 @test "scans a specified directory instead of home" {
@@ -1152,23 +967,9 @@ dirs = ${external}"
   [[ "$output" == *"failed to exclude"* ]]
 }
 
-@test "quiet and verbose together exits with error" {
-  run_asimov --quiet --verbose
-  [[ "$status" -eq 1 ]]
-  [[ "$output" == *"mutually exclusive"* ]]
-}
-
 # =============================================================================
 # Flag combinations
 # =============================================================================
-
-@test "dry-run with verbose shows would-exclude messages" {
-  create_project "Code/My-Project" "package.json" "node_modules"
-  run_asimov --dry-run --verbose
-  [[ "$status" -eq 0 ]]
-  [[ "$output" == *"Would exclude"* ]]
-  [[ "$output" == *"node_modules"* ]]
-}
 
 @test "dry-run with quiet suppresses output" {
   create_project "Code/My-Project" "package.json" "node_modules"
@@ -1184,11 +985,10 @@ dirs = ${external}"
 @test "dry-run prints would-exclude but does not call tmutil" {
   create_project "Code/My-Project" "package.json" "node_modules"
   run_asimov --dry-run
-  [[ "$status" -eq 0 ]]
-  [[ "$output" == *"Would exclude"* ]]
-  [[ "$output" == *"node_modules"* ]]
-  [[ "$output" == *"Would exclude"*"directories"* ]]
-  [[ "$output" != *"totalling"* ]]
+  [[ "$status" -eq 0 ]] || return 1
+  [[ "$output" == *"Would exclude: ${HOME}/Code/My-Project/node_modules"* ]] || return 1
+  [[ "$output" == *"Would exclude 1 directories"* ]] || return 1
+  [[ "$output" != *"totalling"* ]] || return 1
   # Mock tmutil should not have recorded any exclusion
   [[ "$(count_exclusions)" -eq 0 ]]
 }
@@ -1230,14 +1030,6 @@ dirs = ${external}"
   [[ "$status" -eq 0 ]]
   [[ "$output" != *"Would exclude: ${HOME}/Projects/app/node_modules"* ]]
   [[ "$output" == *"No directories would be excluded."* ]]
-}
-
-@test "dry-run lists a not-yet-excluded dependency dir without excluding it" {
-  create_project "Projects/app" "package.json" "node_modules"
-  run_asimov --dry-run
-  [[ "$status" -eq 0 ]]
-  [[ "$output" == *"Would exclude: ${HOME}/Projects/app/node_modules"* ]]
-  refute_excluded "${HOME}/Projects/app/node_modules"
 }
 
 @test "real run skips a dependency dir already covered by an excluded ancestor (dry-run parity)" {

@@ -5,10 +5,11 @@
 
 load test_helper
 
-@test "errors are prefixed with the error marker" {
+@test "an unknown option prints a marked error and the usage" {
   run_asimov --bogus-option
-  [[ "$status" -eq 1 ]]
-  [[ "$output" == *"✗ asimov: unknown option '--bogus-option'"* ]]
+  [[ "$status" -eq 1 ]] || return 1
+  [[ "$output" == *"✗ asimov: unknown option '--bogus-option'"* ]] || return 1
+  [[ "$output" == *"Usage:"* ]]
 }
 
 @test "conflicting flags produce a marked error" {

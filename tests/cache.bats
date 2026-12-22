@@ -150,6 +150,7 @@ load test_helper
   echo "${HOME}/Code/Late/target" > "${HOME}/.cache/asimov/mdfind_seen"
   run_asimov
   refute_excluded "${HOME}/Code/Late/target" || return 1
+  refute_cached "${HOME}/Code/Late/target" || return 1
 
   touch "${HOME}/Code/Late/Cargo.toml"
   run_asimov
@@ -178,26 +179,6 @@ extra = ~/Old-*"
   run_asimov
   [[ "$output" == *"Using cached paths"* ]] || return 1
   [[ "$(sort "$ASIMOV_TEST_EXCLUSIONS")" == "$full" ]]
-}
-
-@test "mdfind candidate without sentinel is not cached" {
-  create_project "Code/Existing-Project" "package.json" "node_modules"
-
-  # First run: creates cache
-  run_asimov
-  assert_cached "${HOME}/Code/Existing-Project/node_modules"
-
-  # Create a directory with no sentinel (false positive from mdfind)
-  mkdir -p "${HOME}/Code/No-Sentinel/target"
-
-  ASIMOV_TEST_MDFIND_SENTINEL_RESULTS="${TEST_TEMP_DIR}/.mdfind_sentinel_results"
-  export ASIMOV_TEST_MDFIND_SENTINEL_RESULTS
-  echo "${HOME}/Code/No-Sentinel/target" > "$ASIMOV_TEST_MDFIND_SENTINEL_RESULTS"
-
-  # Second run: target without sentinel should not be cached or excluded
-  run_asimov
-  refute_excluded "${HOME}/Code/No-Sentinel/target"
-  refute_cached "${HOME}/Code/No-Sentinel/target"
 }
 
 # =============================================================================
@@ -381,41 +362,20 @@ extra = ~/Private/Skip"
 # Nested path deduplication
 # =============================================================================
 
-@test "nested paths in cache are deduped (only outermost excluded)" {
+@test "nested paths in cache are deduped (only outermost excluded and kept)" {
   create_project "Code/My-Project" "package.json" "node_modules"
+  create_project "Code/My-Project/node_modules/dep" "package.json" "node_modules"
 
-  # Manually seed the cache with a nested node_modules (as mdfind might discover)
+  # Seed the cache with a nested node_modules (as mdfind might discover)
   write_path_cache \
     "${HOME}/Code/My-Project/node_modules" \
     "${HOME}/Code/My-Project/node_modules/dep/node_modules"
-  # Create the nested directory so it passes the "exists" check
-  mkdir -p "${HOME}/Code/My-Project/node_modules/dep/node_modules"
-  echo "sentinel" > "${HOME}/Code/My-Project/node_modules/dep/package.json"
 
   # Cached run: only the outermost should be excluded (TM exclusions are recursive)
   run_asimov
-  [[ "$status" -eq 0 ]]
-  assert_excluded "${HOME}/Code/My-Project/node_modules"
-  refute_excluded "${HOME}/Code/My-Project/node_modules/dep/node_modules"
-  [[ "$(count_exclusions)" -eq 1 ]]
-}
-
-@test "finalize removes nested paths from cache file" {
-  create_project "Code/My-Project" "package.json" "node_modules"
-
-  # Seed cache with nested paths
-  write_path_cache \
-    "${HOME}/Code/My-Project/node_modules" \
-    "${HOME}/Code/My-Project/node_modules/dep/node_modules"
-  mkdir -p "${HOME}/Code/My-Project/node_modules/dep/node_modules"
-  echo "sentinel" > "${HOME}/Code/My-Project/node_modules/dep/package.json"
-
-  run_asimov
-  [[ "$status" -eq 0 ]]
-
-  # After finalize, nested path should be removed from cache
-  assert_cached "${HOME}/Code/My-Project/node_modules"
-  refute_cached "${HOME}/Code/My-Project/node_modules/dep/node_modules"
+  [[ "$status" -eq 0 ]] || return 1
+  assert_only_excluded "${HOME}/Code/My-Project/node_modules" || return 1
+  [[ "$(read_path_cache)" == "${HOME}/Code/My-Project/node_modules" ]]
 }
 
 # =============================================================================
@@ -453,20 +413,6 @@ extra = ~/Private/Skip"
   [[ "$output" == *"Scanning for dependency"* ]]
   # Cache file should not exist
   [[ ! -f "${HOME}/.cache/asimov/paths" ]]
-}
-
-@test "--no-cache ignores existing cache" {
-  create_project "Code/My-Project" "package.json" "node_modules"
-
-  # First run: creates cache
-  run_asimov
-  assert_cached "${HOME}/Code/My-Project/node_modules"
-
-  # Run with --no-cache: should do full scan, not use cache
-  run_asimov --no-cache
-  [[ "$status" -eq 0 ]]
-  [[ "$output" == *"Scanning for dependency"* ]]
-  [[ "$output" != *"Using cached paths"* ]]
 }
 
 # =============================================================================
@@ -557,15 +503,19 @@ extra = ~/Private/Skip"
 
 @test "--no-cache equals --no-read-cache + --no-write-cache" {
   create_project "Code/My-Project" "package.json" "node_modules"
-  # Seed a cache so we can prove reads are ignored
-  run_asimov
-  assert_cached "${HOME}/Code/My-Project/node_modules"
-
-  run_asimov --no-read-cache --no-write-cache
-  [[ "$status" -eq 0 ]]
-  [[ "$output" == *"Scanning for dependency"* ]]   # reads ignored → full scan
-  [[ "$output" != *"Using cached paths"* ]]
-  assert_excluded "${HOME}/Code/My-Project/node_modules"
+  # A cache that a read would use, and a write would change
+  write_path_cache "${HOME}/gone"
+  local flags
+  for flags in "--no-cache" "--no-read-cache --no-write-cache"; do
+    : > "$ASIMOV_TEST_EXCLUSIONS"
+    # shellcheck disable=SC2086 # one or two flags
+    run_asimov $flags
+    [[ "$status" -eq 0 ]] || return 1
+    [[ "$output" == *"Scanning for dependency"* ]] || return 1   # reads ignored → full scan
+    [[ "$output" != *"Using cached paths"* ]] || return 1
+    assert_excluded "${HOME}/Code/My-Project/node_modules" || return 1
+    [[ "$(read_path_cache)" == "${HOME}/gone" ]] || return 1
+  done
 }
 
 @test "[cache] read = false forces a full scan and still rebuilds the cache" {
@@ -726,16 +676,12 @@ read = true"
 @test "cached run with directory argument filters to scoped paths" {
   create_project "Code/My-Project" "package.json" "node_modules"
   create_project "Other/My-Project" "Cargo.toml" "target"
+  write_path_cache "${HOME}/Code/My-Project/node_modules" "${HOME}/Other/My-Project/target"
 
-  # First run: full scan, caches both
-  run_asimov
-  assert_cached "${HOME}/Code/My-Project/node_modules"
-  assert_cached "${HOME}/Other/My-Project/target"
-
-  # Second run scoped to Code/: should only process Code/ paths from cache
   run_asimov "${HOME}/Code"
-  [[ "$status" -eq 0 ]]
-  [[ "$output" == *"Using cached paths"* ]]
+  [[ "$status" -eq 0 ]] || return 1
+  [[ "$output" == *"Using cached paths"* ]] || return 1
+  assert_only_excluded "${HOME}/Code/My-Project/node_modules"
 }
 
 @test "--full-scan of one directory leaves the home cache and other state alone" {
@@ -950,7 +896,7 @@ require_non_root() {
   fi
 }
 
-@test "run survives an unreadable excluded-state file" {
+@test "run survives an unreadable excluded-state file, and names the reset command" {
   require_non_root
   create_project "Code/My-Project" "package.json" "node_modules"
   mkdir -p "${HOME}/.cache/asimov"
@@ -960,21 +906,9 @@ require_non_root() {
   run_asimov
   chmod 644 "${HOME}/.cache/asimov/excluded"
 
-  [[ "$status" -eq 0 ]]
-  assert_excluded "${HOME}/Code/My-Project/node_modules"
-}
-
-@test "unreadable cache prints a warning naming the reset command" {
-  require_non_root
-  create_project "Code/My-Project" "package.json" "node_modules"
-  mkdir -p "${HOME}/.cache/asimov"
-  echo "/some/old/path" > "${HOME}/.cache/asimov/excluded"
-  chmod 000 "${HOME}/.cache/asimov/excluded"
-
-  run_asimov
-  chmod 644 "${HOME}/.cache/asimov/excluded"
-
-  [[ "$output" == *"is not readable"* ]]
+  [[ "$status" -eq 0 ]] || return 1
+  assert_excluded "${HOME}/Code/My-Project/node_modules" || return 1
+  [[ "$output" == *"is not readable"* ]] || return 1
   [[ "$output" == *"rm -rf ${HOME}/.cache/asimov"* ]]
 }
 
@@ -1091,4 +1025,51 @@ enabled = false"
   run_asimov
   [[ "$status" -eq 0 ]] || return 1
   [[ "$(count_exclusions)" -eq 0 ]]
+}
+
+# A cached run must not exclude what the user has opted out of. Each case caches
+# ~/Code/app/vendor, changes the rules, takes the exclusion away and runs again.
+@test "cached run respects rules that changed since the last scan" {
+  local case
+  for case in disabled skip skip-glob sentinel-gone marker-gone markers-off; do
+    export HOME="${TEST_TEMP_DIR}/${case}"
+    mkdir -p "$HOME"
+    : > "$ASIMOV_TEST_EXCLUSIONS"
+    case "$case" in
+      marker*)
+        write_config $'[markers]\nenabled = true'
+        mkdir -p "${HOME}/Code/app/vendor"
+        : > "${HOME}/Code/app/vendor/.nobackup" ;;
+      *) create_project "Code/app" "Gemfile" "vendor" ;;
+    esac
+    create_project "Code/other" "package.json" "node_modules"
+    run_asimov
+    assert_excluded "${HOME}/Code/app/vendor" || { echo "case: $case"; return 1; }
+
+    case "$case" in
+      disabled)      write_config $'[sentinels]\ndisabled = vendor Gemfile' ;;
+      skip)          write_config $'[skip_paths]\nextra = ~/Code/app' ;;
+      skip-glob)     write_config $'[skip_paths]\nextra = ~/Code/a*' ;;
+      sentinel-gone) rm "${HOME}/Code/app/Gemfile" ;;
+      marker-gone)   rm "${HOME}/Code/app/vendor/.nobackup" ;;
+      markers-off)   write_config $'[markers]\nenabled = false' ;;
+    esac
+    : > "$ASIMOV_TEST_EXCLUSIONS"
+    run_asimov
+    [[ "$status" -eq 0 ]] || return 1
+    refute_excluded "${HOME}/Code/app/vendor" || { echo "case: $case"; return 1; }
+    assert_excluded "${HOME}/Code/other/node_modules" || { echo "case: $case"; return 1; }
+  done
+}
+
+@test "a cached path counts again when its sentinel comes back" {
+  create_project "Code/app" "Gemfile" "vendor"
+  run_asimov
+  rm "${HOME}/Code/app/Gemfile"
+  : > "$ASIMOV_TEST_EXCLUSIONS"
+  run_asimov
+  refute_excluded "${HOME}/Code/app/vendor" || return 1
+  touch "${HOME}/Code/app/Gemfile"
+  run_asimov
+  assert_excluded "${HOME}/Code/app/vendor"
 }

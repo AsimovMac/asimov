@@ -4,91 +4,26 @@
 # Incremental discovery, used on a cached run instead of a full `find` traversal:
 # via Spotlight, plus `find` in the folders Spotlight does not index.
 
-# Discover new dependency paths via Spotlight (mdfind) that aren't in the current
-# cache. For each candidate, validate that the sentinel exists in the parent
-# directory. Outputs newly discovered paths to stdout.
-discover_new_paths_via_mdfind() {
-    local cached_paths_file="$1"
-
-    # Resolve the active sentinel pairs once, not per candidate, and collect the
-    # distinct directory names they match on for the Spotlight query.
-    # Split each pair once here, not once per candidate in the loop below.
-    local -a active_dirs=() active_files=() dir_names=()
-    local pair parts dir_name seen=""
+# Split the active sentinel pairs once into ASIMOV_ACTIVE_DIRS and ASIMOV_ACTIVE_FILES,
+# not once per path in filter_by_rules.
+load_active_pairs() {
+    ASIMOV_ACTIVE_DIRS=()
+    ASIMOV_ACTIVE_FILES=()
+    local pair parts
     while IFS= read -r pair; do
         [[ -n "$pair" ]] || continue
         read -ra parts <<< "$pair"
-        dir_name="${parts[0]}"
-        active_dirs+=("$dir_name")
-        active_files+=("${parts[1]}")
-        if [[ " $seen " != *" $dir_name "* ]]; then
-            dir_names+=("$dir_name")
-            seen="$seen $dir_name"
-        fi
+        ASIMOV_ACTIVE_DIRS+=("${parts[0]}")
+        ASIMOV_ACTIVE_FILES+=("${parts[1]}")
     done < <(sentinel_active_pairs)
+}
 
-    [[ ${#dir_names[@]} -eq 0 ]] && return 0
-
-    # Build mdfind query: kMDItemContentType == "public.folder" && (name == "x" || ...)
-    local name_clauses=""
-    for dir_name in "${dir_names[@]}"; do
-        [[ -n "$name_clauses" ]] && name_clauses="${name_clauses} || "
-        name_clauses="${name_clauses}kMDItemFSName == \"${dir_name}\""
-    done
-    local query="kMDItemContentType == \"public.folder\" && (${name_clauses})"
-    build_find_marker_params
-    if [[ ${#find_parameters_marker[@]} -gt 0 ]]; then
-        query="(${query})"
-        for dir_name in "${ASIMOV_MARKER_NAMES[@]}"; do
-            query="kMDItemFSName == \"${dir_name}\" || ${query}"
-        done
-    fi
-
-    # Run mdfind, write results to temp file (avoids slow printf on 15K-line strings).
-    verbose_timing "Running Spotlight query for ${#dir_names[@]} directory names…"
-    local candidates_file uncached_file
-    candidates_file="$(mktemp)"
-    uncached_file="$(mktemp)"
-    local scan_dir
-    for scan_dir in "${ASIMOV_SCAN_DIRS[@]}"; do
-        mdfind -onlyin "$scan_dir" "$query" 2>/dev/null >> "$candidates_file" || true
-    done
-    if [[ ! -s "$candidates_file" ]]; then
-        rm -f "$candidates_file" "$uncached_file"
-        return 0
-    fi
-
-    local total_mdfind
-    total_mdfind="$(wc -l < "$candidates_file" | tr -d ' ')"
-    verbose_timing "Spotlight returned ${total_mdfind} candidates"
-
-    # Skip candidates that are cached, or nested under a cached path: TM exclusions are
-    # recursive, so descendants are already covered. awk looks up the candidate and every
-    # ancestor of it; `grep -Fvf` compares every pair and took ~4s on 15K lines.
-    if [[ -n "$cached_paths_file" && -s "$cached_paths_file" ]]; then
-        LC_ALL=C awk '
-            list == "cached" { cached[$0]; next }
-            {
-                path = $0
-                do if (path in cached) next; while (sub(/\/[^\/]*$/, "", path))
-                print
-            }' list=cached "$cached_paths_file" list=candidates "$candidates_file" > "$uncached_file"
-    else
-        cp "$candidates_file" "$uncached_file"
-    fi
-    rm -f "$candidates_file"
-
-    if [[ ! -s "$uncached_file" ]]; then
-        verbose_timing "All ${total_mdfind} candidates are already cached"
-        rm -f "$uncached_file"
-        return 0
-    fi
-    local uncached_count
-    uncached_count="$(wc -l < "$uncached_file" | tr -d ' ')"
-    verbose_timing "After cache filter: ${uncached_count} candidates to check (skipped $((total_mdfind - uncached_count)) cached)"
-
-    # A candidate without its sentinel is not remembered: the sentinel can appear later.
-    local candidate mdfind_checked=0 mdfind_matched=0
+# Read paths from stdin and print the directories a full scan would exclude right now:
+# outside the skip paths, and next to a sentinel or around a marker file. A path can
+# be a directory, or a marker file that stands for the directory it is in. Call
+# load_active_pairs and build_find_marker_params first.
+filter_by_rules() {
+    local candidate checked=0 matched=0
     local -a markers=()
     while IFS= read -r candidate; do
         # The tail of a path with a newline in it.
@@ -119,11 +54,11 @@ discover_new_paths_via_mdfind() {
 
         local i sentinel_name
         local -a matches
-        for (( i = 0; i < ${#active_dirs[@]}; i++ )); do
+        for (( i = 0; i < ${#ASIMOV_ACTIVE_DIRS[@]}; i++ )); do
             # Unquoted: a directory name can be a glob, as in the find expression.
             # shellcheck disable=SC2053
-            [[ "$candidate_basename" == ${active_dirs[$i]} ]] || continue
-            sentinel_name="${active_files[$i]}"
+            [[ "$candidate_basename" == ${ASIMOV_ACTIVE_DIRS[$i]} ]] || continue
+            sentinel_name="${ASIMOV_ACTIVE_FILES[$i]}"
             if [[ "$sentinel_name" == *'*'* ]]; then
                 # In-process glob instead of a subshell + ls per candidate. The
                 # quoted parent is literal; an unmatched glob stays as the pattern,
@@ -143,23 +78,96 @@ discover_new_paths_via_mdfind() {
             fi
         done
 
-        mdfind_checked=$((mdfind_checked + 1))
+        checked=$((checked + 1))
         if [[ "$sentinel_found" == true ]]; then
-            mdfind_matched=$((mdfind_matched + 1))
+            matched=$((matched + 1))
             printf '%s\n' "$candidate"
         fi
-        if [[ $((mdfind_checked % 100)) -eq 0 ]]; then
-            verbose_timing "  …checked ${mdfind_checked} candidates (${mdfind_matched} matched)"
+        if [[ $((checked % 100)) -eq 0 ]]; then
+            verbose_timing "  …checked ${checked} candidates (${matched} matched)"
         fi
-    done < "$uncached_file"
+    done
 
     # Check the marker files with the same find clause as a full scan.
     if [[ ${#markers[@]} -gt 0 ]]; then
         find "${markers[@]}" \( -false ${find_parameters_marker[@]+"${find_parameters_marker[@]}"} \) || true
     fi
 
-    rm -f "$uncached_file"
-    verbose_timing "Spotlight: checked ${mdfind_checked} candidates, ${mdfind_matched} new matches"
+    verbose_timing "Checked ${checked} paths against the rules, ${matched} matched"
+}
+
+# Discover new dependency paths via Spotlight (mdfind) that aren't in the current
+# cache. For each candidate, validate that the sentinel exists in the parent
+# directory. Outputs newly discovered paths to stdout.
+discover_new_paths_via_mdfind() {
+    local cached_paths_file="$1"
+
+    # The distinct directory names the active pairs match on, for the Spotlight query.
+    load_active_pairs
+    local -a dir_names=()
+    local dir_name seen=""
+    for dir_name in ${ASIMOV_ACTIVE_DIRS[@]+"${ASIMOV_ACTIVE_DIRS[@]}"}; do
+        if [[ " $seen " != *" $dir_name "* ]]; then
+            dir_names+=("$dir_name")
+            seen="$seen $dir_name"
+        fi
+    done
+
+    [[ ${#dir_names[@]} -eq 0 ]] && return 0
+
+    # Build mdfind query: kMDItemContentType == "public.folder" && (name == "x" || ...)
+    local name_clauses=""
+    for dir_name in "${dir_names[@]}"; do
+        [[ -n "$name_clauses" ]] && name_clauses="${name_clauses} || "
+        name_clauses="${name_clauses}kMDItemFSName == \"${dir_name}\""
+    done
+    local query="kMDItemContentType == \"public.folder\" && (${name_clauses})"
+    build_find_marker_params
+    if [[ ${#find_parameters_marker[@]} -gt 0 ]]; then
+        query="(${query})"
+        for dir_name in "${ASIMOV_MARKER_NAMES[@]}"; do
+            query="kMDItemFSName == \"${dir_name}\" || ${query}"
+        done
+    fi
+
+    # Run mdfind, write results to temp file (avoids slow printf on 15K-line strings).
+    verbose_timing "Running Spotlight query for ${#dir_names[@]} directory names…"
+    local candidates_file="${ASIMOV_TMP}/candidates" uncached_file="${ASIMOV_TMP}/uncached"
+    local scan_dir
+    for scan_dir in "${ASIMOV_SCAN_DIRS[@]}"; do
+        mdfind -onlyin "$scan_dir" "$query" 2>/dev/null >> "$candidates_file" || true
+    done
+    [[ -s "$candidates_file" ]] || return 0
+
+    local total_mdfind
+    total_mdfind="$(wc -l < "$candidates_file" | tr -d ' ')"
+    verbose_timing "Spotlight returned ${total_mdfind} candidates"
+
+    # Skip candidates that are cached, or nested under a cached path: TM exclusions are
+    # recursive, so descendants are already covered. awk looks up the candidate and every
+    # ancestor of it; `grep -Fvf` compares every pair and took ~4s on 15K lines.
+    if [[ -n "$cached_paths_file" && -s "$cached_paths_file" ]]; then
+        LC_ALL=C awk '
+            list == "cached" { cached[$0]; next }
+            {
+                path = $0
+                do if (path in cached) next; while (sub(/\/[^\/]*$/, "", path))
+                print
+            }' list=cached "$cached_paths_file" list=candidates "$candidates_file" > "$uncached_file"
+    else
+        cp "$candidates_file" "$uncached_file"
+    fi
+
+    if [[ ! -s "$uncached_file" ]]; then
+        verbose_timing "All ${total_mdfind} candidates are already cached"
+        return 0
+    fi
+    local uncached_count
+    uncached_count="$(wc -l < "$uncached_file" | tr -d ' ')"
+    verbose_timing "After cache filter: ${uncached_count} candidates to check (skipped $((total_mdfind - uncached_count)) cached)"
+
+    # A candidate without its sentinel is not remembered: the sentinel can appear later.
+    filter_by_rules < "$uncached_file"
 }
 
 # Print the immediate children of scan root $1 that Spotlight does not index, such
@@ -175,10 +183,11 @@ discover_new_paths_via_mdfind() {
 # is a subshell, so nullglob does not leak.
 find_unindexed_children() (
     shopt -s nullglob
-    local root="${1%/}" child sub skip_dir name query="" count=0 clauses=0 samples results blind statuses
-    samples="$(mktemp)"
-    results="$(mktemp)"
-    trap 'rm -f "$samples" "$results"' EXIT
+    local root="${1%/}" child sub skip_dir name query="" count=0 clauses=0 blind statuses
+    local samples="${ASIMOV_TMP}/samples" results="${ASIMOV_TMP}/results"
+    # Emptied first: this runs once per scan root.
+    : > "$samples"
+    : > "$results"
 
     for child in "$root"/*/; do
         child="${child%/}"

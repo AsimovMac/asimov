@@ -21,6 +21,7 @@ parse_args() {
     case "${1:-}" in
         prune)  ASIMOV_COMMAND=prune;  shift ;;
         doctor) ASIMOV_COMMAND=doctor; shift ;;
+        list)   ASIMOV_COMMAND=list;   shift ;;
         spotlight) ASIMOV_COMMAND=spotlight; shift ;;
     esac
 
@@ -139,37 +140,33 @@ scan_from_cache() {
         "$ASIMOV_COLOR_INFO" "$ASIMOV_COLOR_RESET"
 
     # Read cache, filter stale/out-of-scope paths, collect valid ones
-    local cached_valid new_paths blind_spots deduped total_before total_after path
-    cached_valid="$(mktemp)"
+    local cached_valid="${ASIMOV_TMP}/cached" new_paths="${ASIMOV_TMP}/new"
+    local blind_spots="${ASIMOV_TMP}/blind" deduped="${ASIMOV_TMP}/deduped"
+    local total_before total_after path
     read_path_cache > "$cached_valid"
     verbose_timing "Cache read: $(wc -l < "$cached_valid" | tr -d ' ') valid paths"
 
     [[ -z "$ASIMOV_QUIET" ]] && printf '%s🔍 Checking for new projects via Spotlight…%s\n' \
         "$ASIMOV_COLOR_INFO" "$ASIMOV_COLOR_RESET"
-    new_paths="$(mktemp)"
     discover_new_paths_via_mdfind "$cached_valid" > "$new_paths"
     verbose_timing "Spotlight discovery: $(wc -l < "$new_paths" | tr -d ' ') new paths"
 
-    blind_spots="$(mktemp)"
     list_blind_spots > "$blind_spots"
     if [[ -s "$blind_spots" ]]; then
         [[ -z "$ASIMOV_QUIET" ]] && printf '%s🔦 Searching %s folder(s) that Spotlight does not index…%s\n' \
             "$ASIMOV_COLOR_INFO" "$(wc -l < "$blind_spots" | tr -d ' ')" "$ASIMOV_COLOR_RESET"
         discover_new_paths_in_blind_spots "$cached_valid" "$blind_spots" >> "$new_paths"
     fi
-    rm -f "$blind_spots"
 
     # Exclude all paths (cached + new), deduped to remove nested redundancies.
     # Time Machine exclusions are recursive, so excluding a parent covers descendants.
     [[ -z "$ASIMOV_QUIET" ]] && printf '%s📦 Processing matches…%s\n' \
         "$ASIMOV_COLOR_INFO" "$ASIMOV_COLOR_RESET"
-    deduped="$(mktemp)"
     { cat "$cached_valid"; cat "$new_paths"; } | sort -u | dedup_nested_paths > "$deduped"
     total_before=$(( $(wc -l < "$cached_valid" | tr -d ' ') + $(wc -l < "$new_paths" | tr -d ' ') ))
     total_after=$(wc -l < "$deduped" | tr -d ' ')
     verbose_timing "Dedup: ${total_before} paths → ${total_after} (removed $((total_before - total_after)) nested)"
     exclude_paths_from_stdin < "$deduped"
-    rm -f "$deduped"
 
     # Update cache: append new discoveries to existing cache, then sort/dedup/prune.
     # Not with a directory argument, see scan_full.
@@ -180,8 +177,6 @@ scan_from_cache() {
         finalize_path_cache
         verbose_timing "Cache finalized"
     fi
-
-    rm -f "$cached_valid" "$new_paths"
 }
 
 # Full run: traverse the scan dirs with find.
@@ -226,8 +221,16 @@ scan_full() {
 # Entry point. bin/asimov calls this with the full argument list.
 asimov_main() {
     parse_args "$@"
+    drop_root "$@"
     init_temp_files
     init_root_paths
+    # Before load_config: this can still run as root, and needs nothing from the
+    # user's config file.
+    if [[ "$ASIMOV_COMMAND" == spotlight ]]; then
+        cmd_spotlight
+        ASIMOV_FINISHED=1
+        return 0
+    fi
     load_config
 
     # [cache] read = false makes every run behave as if --no-read-cache were
@@ -236,7 +239,7 @@ asimov_main() {
         ASIMOV_NO_READ_CACHE=1
     fi
 
-    if [[ -n "$ASIMOV_REMOVE" && "$ASIMOV_COMMAND" != spotlight ]]; then
+    if [[ -n "$ASIMOV_REMOVE" ]]; then
         msg_error "asimov: --remove applies to 'asimov spotlight' only"
         exit 1
     fi
@@ -244,7 +247,7 @@ asimov_main() {
     case "$ASIMOV_COMMAND" in
         prune)  cmd_prune ;;
         doctor) cmd_doctor ;;
-        spotlight) cmd_spotlight ;;
+        list)   cmd_list ;;
         scan)   cmd_scan ;;
     esac
 

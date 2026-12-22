@@ -30,7 +30,7 @@ make check
 | `make version` | Print asimov version |
 | `make exclusions` | List all paths excluded from Time Machine (requires sudo) |
 
-To run a single test by name: `bats tests/behavior.bats --filter "substring of test name"` or `bats tests/sentinels.bats --filter "npm"`.
+To run a single test by name: `bats tests/behavior.bats --filter "substring of test name"` or `bats tests/cache.bats --filter "blind spot"`.
 
 ### Which bash your tests run under
 
@@ -63,9 +63,8 @@ The main script supports `--help`, `--version`, `--dry-run`, `--verbose`, and `-
 This is the most common type of contribution, and it needs no bash: sentinels live in a data file.
 
 1. **Add a row** to [`data/sentinels.tsv`](data/sentinels.tsv) — one per pattern, fields separated by a **tab**.
-2. **Add a test** in [`tests/sentinels.bats`](tests/sentinels.bats) using `create_project` to build the fixture. Keep this file in sync with `data/sentinels.tsv` (one test per row).
-3. **Run `make check`** to verify your changes pass tests and linting.
-4. **Add a changelog entry** under the `[Unreleased]` section in [`CHANGELOG.md`](CHANGELOG.md).
+2. **Run `make check`**. You do not write a test: one test reads the file and tries every row, with and without its sentinel. When a row fails, the output names it.
+3. **Add a changelog entry** under the `[Unreleased]` section in [`CHANGELOG.md`](CHANGELOG.md).
 
 **Example sentinel row** (`dir`, `sentinel`, `ecosystem`, `note`):
 
@@ -75,7 +74,7 @@ This is the most common type of contribution, and it needs no bash: sentinels li
 
 This means: exclude `.zig-cache/` only when `build.zig` exists in the same directory. Glob metacharacters are allowed in the sentinel, e.g. `DerivedData	*.xcodeproj`.
 
-The same applies to global caches ([`data/fixed-dirs.tsv`](data/fixed-dirs.tsv)) and skipped directories ([`data/skip-paths.tsv`](data/skip-paths.tsv)). Paths in those two are **relative to the home directory** — write `.npm/_cacache`, not `~/.npm/_cacache`.
+The same applies to global caches ([`data/fixed-dirs.tsv`](data/fixed-dirs.tsv)) and skipped directories ([`data/skip-paths.tsv`](data/skip-paths.tsv)). Paths in those two are **relative to the home directory** — write `.npm/_cacache`, not `~/.npm/_cacache`. One test also tries every row of `fixed-dirs.tsv`.
 
 ## Commit conventions
 
@@ -127,13 +126,15 @@ data/
   fixed-dirs.tsv        # Global tool caches, always excluded
   skip-paths.tsv        # Directories never descended into
 tests/
-  sentinels.bats        # Tests for each dependency pattern
+  sentinels.bats        # One test that tries every row of sentinels.tsv
   behavior.bats         # Tests for edge cases and general behavior
   cache.bats            # Tests for the path cache
   doctor.bats           # Tests for the doctor subcommand
   format.bats           # Unit tests for format_size_kb()
   install.bats          # Tests for the installers and the uninstaller
+  list.bats             # Tests for the list subcommand
   plist.bats            # Tests for the LaunchAgent plist
+  root.bats             # Tests for runs as root, with a mock sudo
   test_helper.bash      # Shared setup/teardown and assertions
   bin/tmutil            # Mock tmutil for testing
   bin/mdfind            # Mock mdfind for testing
@@ -159,18 +160,18 @@ because no single module is a complete program.
 
 **The pipeline, end to end:**
 
-1. **Develop** on a branch → **PR into `main`**. CI (macOS 14 + 15) must pass; commits must be signed.
+1. **Develop** on a branch → **PR into `main`**. CI must pass. Contributors do not need to sign their commits.
 2. **Merge** to `main`.
 3. **`make release`** tags `vX.Y.Z` (signed) → GitHub Actions publishes the release + the `asimov-X.Y.Z.tar.gz` asset.
 4. **Homebrew** autobumps `brew install asimov` on its own (~3h later). Nothing to do.
 
 Version = SemVer: new feature → **minor**, bug fix → **patch**. Pre-releases: `make release-beta` (GitHub pre-release; Homebrew ignores it). Details below.
 
-`main` is protected: signed commits + PR required + `shellcheck` and the `macos-15` tests (system and Homebrew bash) must pass. The `macos-26` tests also run but do not block a merge, because GitHub often has no macOS 26 runner free. The flow below respects all of that.
+`main` is protected: PR required (squash merge, which GitHub signs) + `shellcheck` and the `macos-15` tests (system and Homebrew bash) must pass. The `macos-26` tests also run but do not block a merge, because GitHub often has no macOS 26 runner free. The flow below respects all of that.
 
 ### One-time setup
 
-Install signing keys (see [SSH-signed commits](#ssh-signed-commits-one-time-per-clone) below) in this clone — tags and commits must be signed.
+Install signing keys (see [SSH-signed commits](#ssh-signed-commits-one-time-per-clone) below) in this clone: `make prep-release` and `make release` sign the release commit and the tag.
 
 ### Per-release flow
 

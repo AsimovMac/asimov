@@ -58,23 +58,18 @@ exclude_paths_from_stdin() {
     # make every path look excluded.
     verbose_timing "Filtering ${#all_paths[@]} paths against excluded-path cache…"
     local -a to_exclude=()
-    local already_excluded=0
-    if [[ -f "$ASIMOV_EXCLUDED_CACHE" ]]; then
-        # Process substitution, not a here-string: bash 5.1+ writes a here-string
-        # into a pipe that this same process reads only afterwards, which hangs
-        # forever when macOS hands out small pipe buffers (#138).
-        while IFS= read -r path; do
-            [[ -n "$path" ]] || continue
-            to_exclude+=("$path")
-        done < <(printf '%s\n' "${all_paths[@]}" | LC_ALL=C awk '
-            list == "excluded" { excluded[$0]; next }
-            !($0 in excluded)' list=excluded "$ASIMOV_EXCLUDED_CACHE" list=paths -)
-        already_excluded=$(( ${#all_paths[@]} - ${#to_exclude[@]} ))
-        if [[ -n "$ASIMOV_VERBOSE" && $already_excluded -gt 0 ]]; then
-            echo "- ${already_excluded} paths already excluded, skipping."
-        fi
-    else
-        to_exclude=("${all_paths[@]}")
+    # Process substitution, not a here-string: bash 5.1+ writes a here-string
+    # into a pipe that this same process reads only afterwards, which hangs
+    # forever when macOS hands out small pipe buffers (#138).
+    while IFS= read -r path; do
+        [[ -n "$path" ]] || continue
+        to_exclude+=("$path")
+    done < <(printf '%s\n' "${all_paths[@]}" | LC_ALL=C awk '
+        list == "excluded" { excluded[$0]; next }
+        !($0 in excluded)' list=excluded "$ASIMOV_EXCLUDED_CACHE" list=paths -)
+    local already_excluded=$(( ${#all_paths[@]} - ${#to_exclude[@]} ))
+    if [[ -n "$ASIMOV_VERBOSE" && $already_excluded -gt 0 ]]; then
+        echo "- ${already_excluded} paths already excluded, skipping."
     fi
     verbose_timing "Filtered: ${#to_exclude[@]} new, ${already_excluded} already excluded"
 

@@ -5,13 +5,16 @@
 
 print_usage() {
     printf 'Usage: asimov [--dry-run] [--verbose] [--quiet] [--stats] [--no-read-cache] [--no-write-cache] [directory]\n'
+    printf '       asimov list [--quiet]\n'
     printf '       asimov prune [--quiet]\n'
     printf '       asimov doctor [--quiet]\n'
     printf '       asimov spotlight [--dry-run] [--remove]\n'
     printf '\n'
-    printf 'Exclude development dependency directories from Time Machine backups.\n'
+    printf 'Exclude dependencies, caches and build files from Time Machine backups.\n'
     printf '\n'
     printf 'Commands:\n'
+    printf '  list               Show the directories Asimov keeps out of your backups,\n'
+    printf '                     one per line\n'
     printf '  prune              Report Time Machine exclusions whose directory no longer\n'
     printf '                     exists, and compact Asimov'\''s own cache. Read-only:\n'
     printf '                     it prints the removal command rather than running it.\n'

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeu -o pipefail
 
-# Look through the local filesystem and exclude development dependencies
+# Look through the local filesystem and exclude dependencies, caches and build files
 # from Apple Time Machine backups.
 #
 # Since these files can be restored easily via their respective installation
@@ -27,26 +27,27 @@ umask 077
 # Keep ASIMOV_VERSION in sync with CHANGELOG and package managers (e.g. Homebrew).
 # It lives in this file, not in a module, because `asimov doctor` reads the version
 # of other installs by grepping their launcher rather than executing them.
-readonly ASIMOV_VERSION='0.12.0'
+readonly ASIMOV_VERSION='0.13.0'
 
-# Resolve this script to its physical path, following symlinks. Homebrew links
+# Resolve a path to its physical location, following symlinks. Homebrew links
 # bin/asimov into the cellar, so the library sits next to the *target*, not the link.
-asimov_resolve_self() {
+# `asimov doctor` uses it too, for every asimov on PATH.
+asimov_realpath() {
     local path="$1" dir base target
-    dir="$(cd "$(dirname "$path")" && pwd -P)"
+    dir="$(cd "$(dirname "$path")" 2>/dev/null && pwd -P)" || { printf '%s\n' "$path"; return 0; }
     base="$(basename "$path")"
     while [[ -L "${dir}/${base}" ]]; do
         target="$(readlink "${dir}/${base}")"
         case "$target" in
-            /*) dir="$(cd "$(dirname "$target")" && pwd -P)" ;;
-            *)  dir="$(cd "${dir}/$(dirname "$target")" && pwd -P)" ;;
+            /*) dir="$(cd "$(dirname "$target")" 2>/dev/null && pwd -P)" || break ;;
+            *)  dir="$(cd "${dir}/$(dirname "$target")" 2>/dev/null && pwd -P)" || break ;;
         esac
         base="$(basename "$target")"
     done
     printf '%s/%s\n' "$dir" "$base"
 }
 
-ASIMOV_SELF="$(asimov_resolve_self "${BASH_SOURCE[0]}")"
+ASIMOV_SELF="$(asimov_realpath "${BASH_SOURCE[0]}")"
 readonly ASIMOV_SELF
 asimov_prefix="$(dirname "$(dirname "$ASIMOV_SELF")")"
 
@@ -76,7 +77,7 @@ unset asimov_prefix
 
 # Preflight: report every missing module at once, by name, rather than dying on
 # the first `source`.
-for asimov_module in bootstrap config data cache scan discover exclude report prune doctor spotlight main; do
+for asimov_module in bootstrap config data cache scan discover exclude report prune doctor list spotlight main; do
     [[ -r "${ASIMOV_LIB}/${asimov_module}.sh" ]] && continue
     echo "asimov: missing module: ${ASIMOV_LIB}/${asimov_module}.sh" >&2
     asimov_missing=1
@@ -114,6 +115,8 @@ source "${ASIMOV_LIB}/report.sh"
 source "${ASIMOV_LIB}/prune.sh"
 # shellcheck source=lib/asimov/doctor.sh
 source "${ASIMOV_LIB}/doctor.sh"
+# shellcheck source=lib/asimov/list.sh
+source "${ASIMOV_LIB}/list.sh"
 # shellcheck source=lib/asimov/spotlight.sh
 source "${ASIMOV_LIB}/spotlight.sh"
 # shellcheck source=lib/asimov/main.sh

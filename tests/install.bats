@@ -22,6 +22,36 @@ run_script() {
   grep -Fxq "load ${PLIST_FILE}" "$ASIMOV_TEST_LAUNCHCTL_LOG"
 }
 
+@test "an installed asimov finds its library and data through symlinks" {
+  # As Homebrew does it: a relative link on PATH, here to a second, absolute one.
+  run_script install.sh
+  mkdir "${TEST_TEMP_DIR}/linked"
+  ln -s "${PREFIX}/bin/asimov" "${TEST_TEMP_DIR}/second"
+  ln -s ../second "${TEST_TEMP_DIR}/linked/asimov"
+  export PATH="${TEST_TEMP_DIR}/linked:$PATH"
+  # shellcheck disable=SC2034 # read by run_asimov
+  ASIMOV_CMD=("${ASIMOV_TEST_BASH:-bash}" "${TEST_TEMP_DIR}/linked/asimov")
+
+  create_project "Code/app" "package.json" "node_modules"
+  run_asimov
+  [[ "$status" -eq 0 ]] || return 1
+  assert_only_excluded "${HOME}/Code/app/node_modules" || return 1
+
+  run_asimov doctor
+  [[ "$output" == *"/prefix/share/asimov)"* ]] || return 1
+  [[ "$output" == *"'asimov' on PATH is this one"* ]]
+}
+
+@test "an install with missing modules names each of them" {
+  run_script install.sh
+  rm "${PREFIX}/libexec/asimov/cache.sh" "${PREFIX}/libexec/asimov/main.sh"
+  run "${ASIMOV_TEST_BASH:-bash}" "${PREFIX}/bin/asimov" --version
+  [[ "$status" -eq 1 ]] || return 1
+  [[ "$output" == *"missing module: "*"/prefix/libexec/asimov/cache.sh"* ]] || return 1
+  [[ "$output" == *"missing module: "*"/prefix/libexec/asimov/main.sh"* ]] || return 1
+  [[ "$output" == *"Reinstall asimov"* ]]
+}
+
 @test "install over a loaded schedule unloads it before loading" {
   run_script install.sh
   rm "$ASIMOV_TEST_LAUNCHCTL_LOG"

@@ -18,9 +18,7 @@
 
 ASIMOV_SENTINEL_DIR=()
 ASIMOV_SENTINEL_FILE=()
-ASIMOV_SENTINEL_ECOSYSTEM=()
 ASIMOV_FIXED_DIRS=()
-ASIMOV_FIXED_DIR_TOOL=()
 ASIMOV_SKIP_PATHS=()
 ASIMOV_APP_CACHE_DIRS=()
 
@@ -38,8 +36,8 @@ load_sentinels() {
     local file="${ASIMOV_DATA}/sentinels.tsv"
     require_data_file "$file"
 
-    local dir sentinel ecosystem
-    while IFS=$'\t' read -r dir sentinel ecosystem _ || [[ -n "$dir" ]]; do
+    local dir sentinel
+    while IFS=$'\t' read -r dir sentinel _ || [[ -n "$dir" ]]; do
         [[ -z "$dir" || "$dir" == '#'* ]] && continue
         if [[ -z "$sentinel" ]]; then
             msg_warn "asimov: ${file}: entry '${dir}' has no sentinel, skipping"
@@ -47,22 +45,20 @@ load_sentinels() {
         fi
         ASIMOV_SENTINEL_DIR+=("$dir")
         ASIMOV_SENTINEL_FILE+=("$sentinel")
-        ASIMOV_SENTINEL_ECOSYSTEM+=("${ecosystem:-unknown}")
     done < "$file"
 }
 
-# Load data/fixed-dirs.tsv into ASIMOV_FIXED_DIRS (absolute) and ASIMOV_FIXED_DIR_TOOL.
+# Load data/fixed-dirs.tsv into ASIMOV_FIXED_DIRS (absolute).
 # Paths in the file are relative to the root; the root prefix is applied here so
 # the file never has to mention ~ or a username.
 load_fixed_dirs() {
     local file="${ASIMOV_DATA}/fixed-dirs.tsv"
     require_data_file "$file"
 
-    local path tool
-    while IFS=$'\t' read -r path tool _ || [[ -n "$path" ]]; do
+    local path
+    while IFS=$'\t' read -r path _ || [[ -n "$path" ]]; do
         [[ -z "$path" || "$path" == '#'* ]] && continue
         ASIMOV_FIXED_DIRS+=("${ASIMOV_ROOT}/${path}")
-        ASIMOV_FIXED_DIR_TOOL+=("${tool:-unknown}")
     done < "$file"
 }
 

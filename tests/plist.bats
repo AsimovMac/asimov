@@ -7,12 +7,8 @@
 PLIST_FILE="${BATS_TEST_DIRNAME}/../com.stevegrunwell.asimov.plist"
 
 # =============================================================================
-# File existence and validity
+# Validity
 # =============================================================================
-
-@test "plist file exists" {
-  [[ -f "$PLIST_FILE" ]]
-}
 
 @test "plist is valid (plutil -lint)" {
   plutil -lint "$PLIST_FILE"
@@ -53,10 +49,6 @@ PLIST_FILE="${BATS_TEST_DIRNAME}/../com.stevegrunwell.asimov.plist"
 # =============================================================================
 # Scheduling (StartInterval)
 # =============================================================================
-
-@test "plist uses StartInterval for scheduling" {
-  plutil -extract StartInterval raw "$PLIST_FILE" > /dev/null
-}
 
 @test "plist StartInterval is 86400 (runs once per day)" {
   local interval
