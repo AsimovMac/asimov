@@ -159,6 +159,171 @@ load test_helper
 }
 
 # =============================================================================
+# Spotlight blind spots
+# =============================================================================
+
+# Mark children of $HOME as not indexed by Spotlight, and log every lookup.
+blind_spots() {
+  export ASIMOV_TEST_MDFIND_BLIND_SPOTS="${TEST_TEMP_DIR}/blind-spots"
+  export ASIMOV_TEST_MDFIND_PROBES="${TEST_TEMP_DIR}/probes"
+  : > "$ASIMOV_TEST_MDFIND_PROBES"
+  local name
+  for name in "$@"; do printf '%s\n' "${HOME}/${name}"; done > "$ASIMOV_TEST_MDFIND_BLIND_SPOTS"
+}
+
+@test "blind spot: a cached run finds a new project there" {
+  write_path_cache
+  create_project "Private Code/New Project" "package.json" "node_modules"
+  blind_spots "Private Code"
+
+  run_asimov --verbose
+  [[ "$status" -eq 0 ]] || return 1
+  [[ "$output" == *"Using cached paths"* ]] || return 1
+  [[ "$output" == *"Searching 1 folder(s) that Spotlight does not index"* ]] || return 1
+  [[ "$output" == *"Spotlight blind spot: ${HOME}/Private Code"* ]] || return 1
+  assert_excluded "${HOME}/Private Code/New Project/node_modules"
+  assert_cached "${HOME}/Private Code/New Project/node_modules"
+}
+
+@test "blind spot: remembered, so the next run does not ask Spotlight again" {
+  write_path_cache
+  create_project "Private/Old" "package.json" "node_modules"
+  blind_spots "Private"
+  run_asimov --quiet
+  [[ "$(wc -l < "$ASIMOV_TEST_MDFIND_PROBES")" -eq 1 ]] || return 1
+
+  create_project "Private/New" "package.json" "node_modules"
+  run_asimov --quiet
+  [[ "$(wc -l < "$ASIMOV_TEST_MDFIND_PROBES")" -eq 1 ]] || return 1
+  assert_excluded "${HOME}/Private/New/node_modules"
+}
+
+@test "blind spot: looked up again after a week, and after a full scan" {
+  write_path_cache
+  create_project "Private/New" "package.json" "node_modules"
+  blind_spots "Private"
+  printf '#checked %s\n#root %s\n' "$(( $(date +%s) - 604801 ))" "$HOME" > "${HOME}/.cache/asimov/blind_spots"
+  run_asimov --quiet
+  [[ "$(wc -l < "$ASIMOV_TEST_MDFIND_PROBES")" -eq 1 ]] || return 1
+  assert_excluded "${HOME}/Private/New/node_modules"
+
+  run_asimov --quiet --no-read-cache
+  [[ ! -e "${HOME}/.cache/asimov/blind_spots" ]]
+}
+
+@test "blind spot: a new scan root is looked up right away" {
+  write_path_cache
+  create_project "Private/New" "package.json" "node_modules"
+  blind_spots
+  run_asimov --quiet
+  refute_excluded "${HOME}/Private/New/node_modules"
+
+  create_project "Private/New/src" "package.json" "node_modules"
+  printf '%s\n' "${HOME}/Private/New/src" > "$ASIMOV_TEST_MDFIND_BLIND_SPOTS"
+  run_asimov --quiet "${HOME}/Private/New"
+  assert_excluded "${HOME}/Private/New/src/node_modules"
+}
+
+@test "blind spot: a project given as the scan root itself is found" {
+  write_path_cache
+  create_project "App" "package.json" "node_modules"
+  mkdir -p "${HOME}/App/node_modules/dep"
+  blind_spots "App/node_modules"
+  run_asimov --quiet "${HOME}/App"
+  assert_excluded "${HOME}/App/node_modules"
+}
+
+@test "blind spot: an indexed folder is not searched" {
+  write_path_cache
+  create_project "Indexed/Unreported" "Cargo.toml" "target"
+  blind_spots
+  run_asimov
+  [[ "$status" -eq 0 ]] || return 1
+  [[ "$output" != *"does not index"* ]] || return 1
+  refute_excluded "${HOME}/Indexed/Unreported/target"
+}
+
+@test "blind spot: hidden, skipped, excluded and linked folders are left alone" {
+  write_path_cache
+  local name
+  for name in .Hidden Skipped Excluded; do
+    create_project "${name}/New" "package.json" "node_modules"
+  done
+  mkdir -p "${TEST_TEMP_DIR}/elsewhere/New/node_modules"
+  touch "${TEST_TEMP_DIR}/elsewhere/New/package.json"
+  ln -s "${TEST_TEMP_DIR}/elsewhere" "${HOME}/Linked"
+  write_config "[skip_paths]
+extra = ~/Skipped"
+  printf '%s\n' "${HOME}/Excluded" > "$ASIMOV_TEST_EXCLUSIONS"
+  blind_spots .Hidden Skipped Excluded Linked
+
+  run_asimov
+  [[ "$status" -eq 0 ]] || return 1
+  [[ "$output" != *"does not index"* ]] || return 1
+  [[ "$(count_exclusions)" -eq 1 ]]
+}
+
+@test "blind spot: skip paths inside one are respected" {
+  write_path_cache
+  create_project "Private/Skip/New" "package.json" "node_modules"
+  create_project "Private/New" "Cargo.toml" "target"
+  write_config "[skip_paths]
+extra = ~/Private/Skip"
+  blind_spots "Private"
+  run_asimov --quiet
+  assert_excluded "${HOME}/Private/New/target"
+  refute_cached "${HOME}/Private/Skip/New/node_modules"
+}
+
+@test "blind spot: a folder that cannot be read does not stop the run" {
+  [[ "${EUID:-$(id -u)}" -eq 0 ]] && skip "root can read everything"
+  write_path_cache
+  create_project "Private/New" "package.json" "node_modules"
+  mkdir -p "${HOME}/Private/Locked"
+  chmod 000 "${HOME}/Private/Locked"
+  blind_spots "Private"
+  run_asimov
+  chmod 755 "${HOME}/Private/Locked"
+  [[ "$status" -eq 0 ]] || return 1
+  assert_excluded "${HOME}/Private/New/node_modules"
+}
+
+@test "blind spot: a dry run finds projects but remembers nothing" {
+  write_path_cache
+  create_project "Private/New" "package.json" "node_modules"
+  blind_spots "Private"
+  run_asimov --dry-run
+  [[ "$status" -eq 0 ]] || return 1
+  [[ "$output" == *"Would exclude: ${HOME}/Private/New/node_modules"* ]] || return 1
+  [[ ! -e "${HOME}/.cache/asimov/blind_spots" ]] || return 1
+  [[ "$(count_exclusions)" -eq 0 ]]
+}
+
+@test "blind spot: a newline in a folder name cannot leave the scan root" {
+  write_path_cache
+  mkdir -p "${HOME}/Scan/Private"$'\n'"./sub"
+  create_project "Outside/New" "package.json" "node_modules"
+  blind_spots
+  run_asimov --dry-run "${HOME}/Scan"
+  [[ "$status" -eq 0 ]] || return 1
+  [[ "$output" != *"Would exclude:"* ]]
+}
+
+@test "blind spot: more than 100 subfolder names, with quotes in them" {
+  write_path_cache
+  local i
+  for ((i = 0; i < 40; i++)); do
+    mkdir -p "${HOME}/Many-${i}/a\"${i}" "${HOME}/Many-${i}/b\\${i}" "${HOME}/Many-${i}/c ${i}"
+  done
+  create_project "Private/New" "package.json" "node_modules"
+  blind_spots "Private"
+  run_asimov
+  [[ "$output" == *"Searching 1 folder(s) that"* ]] || return 1
+  [[ "$(wc -l < "$ASIMOV_TEST_MDFIND_PROBES")" -eq 2 ]] || return 1
+  assert_excluded "${HOME}/Private/New/node_modules"
+}
+
+# =============================================================================
 # Nested path deduplication
 # =============================================================================
 

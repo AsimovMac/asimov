@@ -72,7 +72,8 @@ cmd_scan() {
     # When not writing (--no-cache / --no-write-cache), leave every cache file untouched.
     # (The paths cache is truncated separately by init_path_cache before the full scan.)
     if [[ -n "$ASIMOV_NO_READ_CACHE" && -z "$ASIMOV_NO_WRITE_CACHE" ]]; then
-        rm -f "$ASIMOV_EXCLUDED_STATE" "$ASIMOV_FAILED_STATE" "$ASIMOV_MDFIND_SEEN" 2>/dev/null || true
+        rm -f "$ASIMOV_EXCLUDED_STATE" "$ASIMOV_FAILED_STATE" "$ASIMOV_MDFIND_SEEN" \
+              "$ASIMOV_BLIND_SPOTS" 2>/dev/null || true
     fi
 
     build_excluded_cache
@@ -115,13 +116,14 @@ cmd_scan() {
     return 0
 }
 
-# Cached run: exclude everything already known, then top up via Spotlight.
+# Cached run: exclude everything already known, then top up via Spotlight, and with
+# find in the folders Spotlight does not index.
 scan_from_cache() {
     [[ -z "$ASIMOV_QUIET" ]] && printf '\n%s⏳ Using cached paths…%s\n' \
         "$ASIMOV_COLOR_INFO" "$ASIMOV_COLOR_RESET"
 
     # Read cache, filter stale/out-of-scope paths, collect valid ones
-    local cached_valid new_paths deduped total_before total_after path
+    local cached_valid new_paths blind_spots deduped total_before total_after path
     cached_valid="$(mktemp)"
     read_path_cache > "$cached_valid"
     verbose_timing "Cache read: $(wc -l < "$cached_valid" | tr -d ' ') valid paths"
@@ -131,6 +133,15 @@ scan_from_cache() {
     new_paths="$(mktemp)"
     discover_new_paths_via_mdfind "$cached_valid" > "$new_paths"
     verbose_timing "Spotlight discovery: $(wc -l < "$new_paths" | tr -d ' ') new paths"
+
+    blind_spots="$(mktemp)"
+    list_blind_spots > "$blind_spots"
+    if [[ -s "$blind_spots" ]]; then
+        [[ -z "$ASIMOV_QUIET" ]] && printf '%s🔦 Searching %s folder(s) that Spotlight does not index…%s\n' \
+            "$ASIMOV_COLOR_INFO" "$(wc -l < "$blind_spots" | tr -d ' ')" "$ASIMOV_COLOR_RESET"
+        discover_new_paths_in_blind_spots "$cached_valid" "$blind_spots" >> "$new_paths"
+    fi
+    rm -f "$blind_spots"
 
     # Exclude all paths (cached + new), deduped to remove nested redundancies.
     # Time Machine exclusions are recursive, so excluding a parent covers descendants.

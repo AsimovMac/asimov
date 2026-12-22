@@ -6,12 +6,23 @@
 #       Returns contents of ASIMOV_TEST_MDFIND_RESULTS if set.
 #   - Sentinel discovery query (kMDItemFSName):
 #       Returns contents of ASIMOV_TEST_MDFIND_SENTINEL_RESULTS if set.
+#   - Blind-spot lookup (query starts with "("):
+#       Returns the subfolders Spotlight indexes. Logs to ASIMOV_TEST_MDFIND_PROBES.
 set -euo pipefail
 
 # Join all args to detect query type
 all_args="$*"
 
-if [[ "$all_args" == *"kMDItemFSName"* ]]; then
+if [[ "${3:-}" == "("* ]]; then
+    # Blind-spot lookup: Spotlight indexes every subfolder of a scan root's children,
+    # except in the folders listed in ASIMOV_TEST_MDFIND_BLIND_SPOTS.
+    if [[ -n "${ASIMOV_TEST_MDFIND_PROBES:-}" ]]; then
+        printf '%s\n' "$2" >> "$ASIMOV_TEST_MDFIND_PROBES"
+    fi
+    find "$2" -mindepth 2 -maxdepth 2 -type d 2>/dev/null | while IFS= read -r dir; do
+        grep -Fxq -- "${dir%/*}" "${ASIMOV_TEST_MDFIND_BLIND_SPOTS:-/dev/null}" || printf '%s\n' "$dir"
+    done
+elif [[ "$all_args" == *"kMDItemFSName"* ]]; then
     # Sentinel discovery query (incremental cache)
     if [[ -n "${ASIMOV_TEST_MDFIND_SENTINEL_RESULTS:-}" && -f "${ASIMOV_TEST_MDFIND_SENTINEL_RESULTS}" ]]; then
         cat "${ASIMOV_TEST_MDFIND_SENTINEL_RESULTS}"

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 #
-# Incremental discovery via Spotlight, used on a cached run instead of a full
-# `find` traversal.
+# Incremental discovery, used on a cached run instead of a full `find` traversal:
+# via Spotlight, plus `find` in the folders Spotlight does not index.
 
 # Discover new dependency paths via Spotlight (mdfind) that aren't in the current
 # cache. For each candidate, validate that the sentinel exists in the parent
@@ -193,4 +193,135 @@ discover_new_paths_via_mdfind() {
     fi
     rm -f "$uncached_file"
     verbose_timing "Spotlight: checked ${mdfind_checked} candidates, ${mdfind_matched} new matches"
+}
+
+# Print the immediate children of scan root $1 that Spotlight does not index, such
+# as a code folder on the Spotlight privacy list.
+#
+# Up to three subfolders of each child are looked up in Spotlight. A child with none
+# of them in the index is a blind spot. The child itself is no evidence: it can be
+# indexed while its contents are not. One query covers up to 100 names, because each
+# mdfind call can take a second or more on a large index, whatever it returns.
+# No content type in it: macOS does not see `whisper.cpp` or `Foo.app` as a folder.
+#
+# Hidden children are left to the full scan: Spotlight never indexes them. The body
+# is a subshell, so nullglob does not leak.
+find_unindexed_children() (
+    shopt -s nullglob
+    local root="${1%/}" child sub skip_dir name query="" count=0 clauses=0 samples results blind statuses
+    samples="$(mktemp)"
+    results="$(mktemp)"
+    trap 'rm -f "$samples" "$results"' EXIT
+
+    for child in "$root"/*/; do
+        child="${child%/}"
+        # Every list here is line-based, so a name with a newline cannot go in.
+        [[ -L "$child" || "$child" == *$'\n'* ]] && continue
+        for skip_dir in "${ASIMOV_SKIP_PATHS[@]}"; do
+            [[ "$child" == "$skip_dir" || "$child" == "$skip_dir"/* ]] && continue 2
+        done
+        count=0
+        for sub in "$child"/*/; do
+            sub="${sub%/}"
+            [[ -L "$sub" || "$sub" == *$'\n'* ]] && continue
+            printf '%s\n' "$sub" >> "$samples"
+            count=$((count + 1))
+            [[ "$count" -eq 3 ]] && break
+        done
+    done
+    [[ -s "$samples" ]] || return 0
+
+    while IFS= read -r name; do
+        name="${name//\\/\\\\}"
+        name="${name//\"/\\\"}"
+        query="${query:+${query} || }kMDItemFSName == \"${name}\""
+        clauses=$((clauses + 1))
+        if [[ "$clauses" -eq 100 ]]; then
+            mdfind -onlyin "$root" "(${query})" >> "$results" 2>/dev/null || true
+            query=""
+            clauses=0
+        fi
+    done < <(sed 's|.*/||' "$samples" | sort -u)
+    if [[ -n "$query" ]]; then
+        mdfind -onlyin "$root" "(${query})" >> "$results" 2>/dev/null || true
+    fi
+
+    blind="$(awk '
+        list == "results" { indexed[$0]; next }
+        { child = $0; sub(/\/[^\/]*$/, "", child); seen[child]; if ($0 in indexed) visible[child] }
+        END { for (child in seen) if (!(child in visible)) print child }
+    ' list=results "$results" list=samples "$samples" | sort)"
+    [[ -n "$blind" ]] || return 0
+
+    # A child that Time Machine already skips needs no search.
+    if statuses="$(tmutil_statuses "$blind")"; then
+        paste -d '\t' <(printf '%s\n' "$statuses") <(printf '%s\n' "$blind") \
+            | awk -F '\t' '$1 != "[Excluded" { sub(/^[^\t]*\t/, ""); print }'
+    else
+        printf '%s\n' "$blind"
+    fi
+)
+
+# Print the Spotlight blind spots inside the current scan dirs, one per line.
+#
+# Looking them up costs seconds, so the answer is remembered in ASIMOV_BLIND_SPOTS
+# for a week: a "#checked <epoch>" line, a "#root <dir>" line per scan root looked at,
+# and the blind spots. A root that is not in there yet is looked up right away.
+list_blind_spots() {
+    local now checked known="" root added="" line
+    now="$(date +%s)"
+    if [[ -z "$ASIMOV_NO_READ_CACHE" ]] && cache_readable "$ASIMOV_BLIND_SPOTS"; then
+        known="$(cat "$ASIMOV_BLIND_SPOTS")"
+        checked="${known%%$'\n'*}"
+        checked="${checked#\#checked }"
+        if ! [[ "$checked" =~ ^[0-9]+$ ]] || [[ $((now - checked)) -ge 604800 ]]; then
+            known=""
+        fi
+    fi
+    [[ -n "$known" ]] || known="#checked ${now}"
+
+    for root in "${ASIMOV_SCAN_DIRS[@]}"; do
+        [[ $'\n'"$known"$'\n' == *$'\n'"#root ${root}"$'\n'* ]] && continue
+        verbose_timing "Checking which folders in ${root} Spotlight does not index…"
+        line="$(find_unindexed_children "$root")"
+        known="${known}"$'\n'"#root ${root}${line:+$'\n'${line}}"
+        added=1
+    done
+
+    if [[ -n "$added" && -z "$ASIMOV_DRY_RUN" && -z "$ASIMOV_NO_WRITE_CACHE" ]]; then
+        ensure_cache_dir
+        if cache_writable "$ASIMOV_BLIND_SPOTS"; then
+            printf '%s\n' "$known" > "$ASIMOV_BLIND_SPOTS"
+        fi
+    fi
+
+    while IFS= read -r line; do
+        [[ "$line" == /* && -d "$line" ]] || continue
+        for root in "${ASIMOV_SCAN_DIRS[@]}"; do
+            [[ "$line" == "${root%/}"/* ]] || continue
+            verbose_timing "Spotlight blind spot: ${line}"
+            printf '%s\n' "$line"
+            break
+        done
+    done < <(printf '%s\n' "$known") | sort -u | dedup_nested_paths
+}
+
+# Search the folders listed in file $2 with the same rules as a full scan, and print
+# the matches that are not in the cached paths of file $1 yet. A folder find may not
+# read is skipped, as in a full scan: a scheduled run meets those every time (#140).
+discover_new_paths_in_blind_spots() {
+    local cached_paths_file="$1" dir
+    local -a dirs=()
+    while IFS= read -r dir; do
+        dirs+=("$dir")
+    done < "$2"
+
+    build_find_skip_params
+    build_find_vendor_params
+    # The one-level pass covers a match directly inside a scan root: -execdir cannot
+    # check the sentinel of a folder that find starts from.
+    {
+        find "${ASIMOV_SCAN_DIRS[@]}" -maxdepth 1 \( "${find_parameters_skip[@]}" \) \( -false "${find_parameters_vendor[@]}" \) || true
+        find "${dirs[@]}" \( "${find_parameters_skip[@]}" \) \( -false "${find_parameters_vendor[@]}" \) || true
+    } | sort -u | dedup_nested_paths | comm -23 - <(sort -u "$cached_paths_file")
 }
