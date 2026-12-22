@@ -742,6 +742,57 @@ extra = .custom-deps *.x'; touch ${pwned}; '"
   assert_excluded "${HOME}/Code/My-Project/node_modules"
 }
 
+@test "a trailing slash or a relative directory argument still uses the cache" {
+  create_project "Code/app" "package.json" "node_modules"
+  write_path_cache "${HOME}/Code/app/node_modules"
+  run_asimov "${HOME}/Code/"
+  assert_excluded "${HOME}/Code/app/node_modules" || return 1
+
+  : > "$ASIMOV_TEST_EXCLUSIONS"
+  cd "${HOME}/Code"
+  CDPATH="$HOME" run_asimov .
+  assert_excluded "${HOME}/Code/app/node_modules" || return 1
+  run_asimov --no-cache app/
+  [[ "$(count_exclusions)" -eq 1 ]]
+}
+
+@test "a symlinked scan root is entered, and keeps the path it was given" {
+  create_project "Real/app" "package.json" "node_modules"
+  touch "${HOME}/Real/.nobackup"
+  ln -s "${HOME}/Real" "${HOME}/link"
+  local spelling
+  for spelling in "${HOME}/link" "${HOME}/link/"; do
+    : > "$ASIMOV_TEST_EXCLUSIONS"
+    run_asimov --no-cache "$spelling"
+    [[ "$status" -eq 0 ]] || return 1
+    [[ "$(cat "$ASIMOV_TEST_EXCLUSIONS")" == "${HOME}/link/app/node_modules" ]] || return 1
+  done
+}
+
+@test "a [scan] entry with a trailing slash still uses the cache" {
+  create_project "Code/app" "package.json" "node_modules"
+  write_path_cache "${HOME}/Code/app/node_modules"
+  write_config "[scan]
+dirs = ~/Code/"
+  run_asimov
+  [[ "$output" == *"Using cached paths"* ]] || return 1
+  assert_excluded "${HOME}/Code/app/node_modules"
+}
+
+@test "~ in the config is the scan root when HOME is not set" {
+  # A root schedule has no HOME. The config module only needs ASIMOV_ROOT.
+  write_config "[skip_paths]
+extra = ~/Music"
+  run env -u HOME "${ASIMOV_TEST_BASH:-bash}" -c '
+    set -eu
+    ASIMOV_CONFIG_FILE="$1/.config/asimov/config" ASIMOV_ROOT="$1"
+    . "$2/lib/asimov/config.sh"
+    load_config
+    printf "%s\n" "${ASIMOV_CONFIG_EXTRA_SKIP_PATHS[@]}"
+  ' _ "$HOME" "${BATS_TEST_DIRNAME}/.."
+  [[ "$output" == "${HOME}/Music" ]]
+}
+
 @test "exits with error for non-existent directory argument" {
   run_asimov /does/not/exist
   [[ "$status" -eq 1 ]]
@@ -1123,6 +1174,18 @@ dirs = ${external}"
   [[ "$(count_exclusions)" -eq 0 ]]
 }
 
+@test "--stats survives a subfolder that cannot be read" {
+  [[ "$(id -u)" -ne 0 ]] || skip "chmod-based tests are meaningless as root"
+  create_project "Code/app" "package.json" "node_modules"
+  mkdir "${HOME}/Code/app/node_modules/locked"
+  chmod 000 "${HOME}/Code/app/node_modules/locked"
+  run_asimov --dry-run --stats
+  chmod 700 "${HOME}/Code/app/node_modules/locked"
+  [[ "$status" -eq 0 ]] || return 1
+  [[ "$output" != *"syntax error"* ]] || return 1
+  [[ "$output" == *"Would exclude 1 directories"* ]]
+}
+
 @test "dry-run with --stats shows size in per-path output and total" {
   create_project "Code/My-Project" "package.json" "node_modules"
   run_asimov --dry-run --stats
@@ -1190,6 +1253,19 @@ dirs = ${external}"
   [[ "$output" == *"sudo tmutil removeexclusion -p ${HOME}/Deleted"* ]]
   # Read-only: the mock tmutil database is untouched.
   [[ "$(count_exclusions)" -eq 0 ]]
+}
+
+@test "prune knows a sticky path with non-ASCII letters exists" {
+  mkdir -p "${HOME}/Café"
+  write_sticky_exclusions "${HOME}/Café"
+  run_asimov prune
+  [[ "$output" == *"No stale exclusions"* ]]
+}
+
+@test "prune prints a removal command that is safe to paste" {
+  write_sticky_exclusions "${HOME}/Old stuff; x"
+  run_asimov prune
+  [[ "$output" == *"sudo tmutil removeexclusion -p ${HOME}/Old\\ stuff\\;\\ x"* ]]
 }
 
 @test "prune reports a clean bill of health when every sticky entry exists" {

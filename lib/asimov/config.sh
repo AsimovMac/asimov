@@ -68,18 +68,18 @@ load_config() {
                     ASIMOV_CONFIG_FIXED_DIRS_ENABLED="$value"
                     ;;
                 fixed_dirs:extra)
-                    value="${value/#\~/$HOME}"
+                    value="${value/#\~/$ASIMOV_ROOT}"
                     ASIMOV_CONFIG_EXTRA_FIXED_DIRS+=("$value")
                     ;;
                 markers:enabled)
                     ASIMOV_CONFIG_MARKERS_ENABLED="$value"
                     ;;
                 scan:extra)
-                    value="${value/#\~/$HOME}"
+                    value="${value/#\~/$ASIMOV_ROOT}"
                     ASIMOV_CONFIG_SCAN_DIRS+=("$value")
                     ;;
                 scan:dirs)
-                    value="${value/#\~/$HOME}"
+                    value="${value/#\~/$ASIMOV_ROOT}"
                     ASIMOV_CONFIG_SCAN_DIRS_ONLY+=("$value")
                     ;;
                 sentinels:extra)
@@ -89,7 +89,7 @@ load_config() {
                     ASIMOV_CONFIG_DISABLED_SENTINELS+=("$value")
                     ;;
                 skip_paths:extra)
-                    value="${value/#\~/$HOME}"
+                    value="${value/#\~/$ASIMOV_ROOT}"
                     ASIMOV_CONFIG_EXTRA_SKIP_PATHS+=("$value")
                     ;;
             esac

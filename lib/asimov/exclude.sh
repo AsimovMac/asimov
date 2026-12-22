@@ -9,7 +9,9 @@ record_excluded_path() {
     local message="$2"
     if [[ -n "$ASIMOV_STATS" ]]; then
         local rawsize size_human
-        rawsize=$(du -sk "${path}" 2>/dev/null | cut -f1 || echo "0")
+        # du prints a size and still fails when it cannot read a subfolder.
+        rawsize="$(du -sk "${path}" 2>/dev/null | cut -f1 || true)"
+        rawsize="${rawsize:-0}"
         echo "$rawsize" >> "$ASIMOV_SIZE_LOG"
         if [[ -z "$ASIMOV_QUIET" ]]; then
             size_human="$(format_size_kb "$rawsize")"

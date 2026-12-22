@@ -324,7 +324,7 @@ discover_new_paths_in_blind_spots() {
     # The one-level pass covers a match directly inside a scan root: -execdir cannot
     # check the sentinel of a folder that find starts from.
     {
-        find "${ASIMOV_SCAN_DIRS[@]}" -maxdepth 1 \( "${find_parameters_skip[@]}" \) \( -false "${find_parameters_vendor[@]}" \) || true
+        find -H "${ASIMOV_SCAN_DIRS[@]}" -maxdepth 1 \( "${find_parameters_skip[@]}" \) \( -false "${find_parameters_vendor[@]}" \) || true
         find "${dirs[@]}" \( "${find_parameters_skip[@]}" \) \( -false "${find_parameters_vendor[@]}" \) || true
     } | sort -u | dedup_nested_paths | comm -23 - <(sort -u "$cached_paths_file")
 }

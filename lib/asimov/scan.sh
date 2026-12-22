@@ -3,6 +3,13 @@
 #
 # What to scan, and the `find` expression used to scan it.
 
+# Print directory $1 as an absolute path without a trailing slash, so it compares
+# equal to the absolute paths in the cache. A symlink is kept as the user wrote it.
+# A directory that cannot be entered is printed unchanged.
+absolute_dir() {
+    (CDPATH='' cd -- "$1" 2>/dev/null && pwd) || printf '%s\n' "$1"
+}
+
 # Resolve the set of directories to scan into ASIMOV_SCAN_DIRS.
 #   - A positional CLI argument overrides everything: scan only that directory.
 #   - Otherwise, [scan] dirs in config (if set) is the exhaustive list of roots to
@@ -18,11 +25,13 @@ resolve_scan_dirs() {
             msg_error "asimov: not a directory: ${ASIMOV_SCAN_DIR}"
             exit 1
         fi
-        if [[ "$ASIMOV_SCAN_DIR" == *$'\n'* ]]; then
+        local absolute
+        absolute="$(absolute_dir "$ASIMOV_SCAN_DIR")"
+        if [[ "${ASIMOV_SCAN_DIR}${absolute}" == *$'\n'* ]]; then
             msg_error "asimov: a directory with a newline in its path is not supported"
             exit 1
         fi
-        ASIMOV_SCAN_DIRS=("$ASIMOV_SCAN_DIR")
+        ASIMOV_SCAN_DIRS=("$absolute")
         return 0
     fi
 
@@ -37,7 +46,7 @@ resolve_scan_dirs() {
                     msg_warn "asimov: configured scan directory does not exist, skipping: ${scan_dir}"
                 continue
             fi
-            ASIMOV_SCAN_DIRS+=("$scan_dir")
+            ASIMOV_SCAN_DIRS+=("$(absolute_dir "$scan_dir")")
         done
 
         if [[ ${#ASIMOV_SCAN_DIRS[@]} -eq 0 ]]; then
@@ -52,7 +61,7 @@ resolve_scan_dirs() {
                     msg_warn "asimov: configured scan directory does not exist, skipping: ${scan_dir}"
                 continue
             fi
-            ASIMOV_SCAN_DIRS+=("$scan_dir")
+            ASIMOV_SCAN_DIRS+=("$(absolute_dir "$scan_dir")")
         done
     fi
 

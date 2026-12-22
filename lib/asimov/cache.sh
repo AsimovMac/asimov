@@ -22,7 +22,7 @@ warn_unusable_cache() {
     msg_warn "$1 is not $2 — continuing without the cache."
     msg_hint "This usually means a previous run as root left root-owned files behind."
     msg_hint "To reset it:"
-    printf '\n    rm -rf %s\n\n' "$ASIMOV_CACHE_DIR" >&2
+    printf '\n    rm -rf %q\n\n' "$ASIMOV_CACHE_DIR" >&2
     return 0
 }
 

@@ -173,6 +173,7 @@ scan_full() {
 
     build_find_skip_params
     build_find_vendor_params
+    # find -H: a scan root can be a symlink, and find does not enter one by itself.
     verbose_timing "Find parameters built"
 
     [[ -z "$ASIMOV_QUIET" ]] && printf '%s📦 Processing matches…%s\n' \
@@ -190,13 +191,13 @@ scan_full() {
     if [[ -z "$ASIMOV_DRY_RUN" && -z "$ASIMOV_NO_WRITE_CACHE" ]] \
         && { ensure_cache_dir; cache_writable "$ASIMOV_PATH_CACHE"; }; then
         init_path_cache
-        { find "${ASIMOV_SCAN_DIRS[@]}" \( "${find_parameters_skip[@]}" \) \( -false "${find_parameters_vendor[@]}" \) \
+        { find -H "${ASIMOV_SCAN_DIRS[@]}" \( "${find_parameters_skip[@]}" \) \( -false "${find_parameters_vendor[@]}" \) \
             || true; } | tee -a "$ASIMOV_PATH_CACHE" | sort -u | dedup_nested_paths | exclude_paths_from_stdin
         verbose_timing "Find + exclude complete"
         finalize_path_cache
         verbose_timing "Cache finalized"
     else
-        { find "${ASIMOV_SCAN_DIRS[@]}" \( "${find_parameters_skip[@]}" \) \( -false "${find_parameters_vendor[@]}" \) \
+        { find -H "${ASIMOV_SCAN_DIRS[@]}" \( "${find_parameters_skip[@]}" \) \( -false "${find_parameters_vendor[@]}" \) \
             || true; } | sort -u | dedup_nested_paths | exclude_paths_from_stdin
         verbose_timing "Find + exclude complete"
     fi

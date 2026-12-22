@@ -509,3 +509,31 @@ disabled = vendor Gemfile"
   [[ "$output" != *"skipping"* ]] || return 1
   [[ "$output" == *"1 problem found"* ]]
 }
+
+@test "doctor flags a [fixed_dirs] enabled value that is not true or false" {
+  write_config "[fixed_dirs]
+enabled = yes"
+  run_asimov doctor
+  [[ "$status" -eq 1 ]] || return 1
+  [[ "$output" == *"[fixed_dirs] enabled must be true or false"* ]]
+}
+
+@test "doctor works with GNU stat first on PATH" {
+  write_path_cache "$HOME"
+  mkdir "${TEST_TEMP_DIR}/gnu"
+  printf '#!/bin/sh\necho "  File: x"\n' > "${TEST_TEMP_DIR}/gnu/stat"
+  chmod +x "${TEST_TEMP_DIR}/gnu/stat"
+  PATH="${TEST_TEMP_DIR}/gnu:$PATH" run_asimov doctor
+  [[ "$status" -eq 0 ]] || return 1
+  [[ "$output" == *"last scan: just now"* ]]
+}
+
+@test "doctor quotes a path with a space in the command it prints" {
+  [[ "$(id -u)" -ne 0 ]] || skip "chmod-based tests are meaningless as root"
+  export HOME="${TEST_TEMP_DIR}/my home"
+  mkdir -p "${HOME}/.cache/asimov"
+  chmod 500 "${HOME}/.cache/asimov"
+  run_asimov doctor
+  chmod 700 "${HOME}/.cache/asimov"
+  [[ "$output" == *"rm -rf ${TEST_TEMP_DIR}/my\\ home/.cache/asimov"* ]]
+}
