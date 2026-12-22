@@ -30,7 +30,8 @@ list_candidates() {
 cmd_list() {
     load_data
     local paths statuses listed
-    paths="$(list_candidates | sort -u)"
+    # LC_ALL=C: the same order on every Mac, whatever its language.
+    paths="$(list_candidates | LC_ALL=C sort -u)"
     if [[ -z "$paths" ]]; then
         [[ -n "$ASIMOV_QUIET" ]] || msg_hint "Nothing to list yet. Run 'asimov' first."
         return 0
