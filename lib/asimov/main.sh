@@ -226,8 +226,16 @@ scan_full() {
 # Entry point. bin/asimov calls this with the full argument list.
 asimov_main() {
     parse_args "$@"
+    drop_root "$@"
     init_temp_files
     init_root_paths
+    # Before load_config: this can still run as root, and needs nothing from the
+    # user's config file.
+    if [[ "$ASIMOV_COMMAND" == spotlight ]]; then
+        cmd_spotlight
+        ASIMOV_FINISHED=1
+        return 0
+    fi
     load_config
 
     # [cache] read = false makes every run behave as if --no-read-cache were
@@ -236,7 +244,7 @@ asimov_main() {
         ASIMOV_NO_READ_CACHE=1
     fi
 
-    if [[ -n "$ASIMOV_REMOVE" && "$ASIMOV_COMMAND" != spotlight ]]; then
+    if [[ -n "$ASIMOV_REMOVE" ]]; then
         msg_error "asimov: --remove applies to 'asimov spotlight' only"
         exit 1
     fi
@@ -244,7 +252,6 @@ asimov_main() {
     case "$ASIMOV_COMMAND" in
         prune)  cmd_prune ;;
         doctor) cmd_doctor ;;
-        spotlight) cmd_spotlight ;;
         scan)   cmd_scan ;;
     esac
 

@@ -9,8 +9,9 @@
 # unreadable state file fails under `set -Eeu -o pipefail` and kills the whole
 # run, printing nothing but "Permission denied" (see issue #122).
 #
-# The usual cause is a run as root — `sudo asimov`, or a schedule installed as
-# root — leaving root-owned files behind for the next run as the user.
+# The usual cause is a run as root by v0.12.0 or older, which left root-owned files
+# behind. A root run now works as the user (drop_root). It does not repair such
+# files: the user owns the folder, so the `rm -rf` in the warning clears them.
 
 ASIMOV_CACHE_WARNED=
 
@@ -57,28 +58,30 @@ append_state() {
     return 0
 }
 
-# Create the cache directory, chown to the target user when running as root.
+# Print a state file, read with the user's rights: as root, a symlink to a file the
+# user cannot read must not be followed. Prints nothing when the file is missing,
+# and returns 1 with a warning when it cannot be read.
+read_state() {
+    [[ -f "$1" ]] || return 0
+    as_target_user cat "$1" 2>/dev/null && return 0
+    warn_unusable_cache "$1" "readable"
+    return 1
+}
+
+# Replace a state file with stdin, with the user's rights. The rename also replaces
+# a link, or a root-owned file an older version left, instead of writing through it.
+write_state() {
+    as_target_user /bin/sh -c \
+        'umask 077; rm -f "$1.tmp"; cat > "$1.tmp" && mv -f "$1.tmp" "$1"' sh "$1" 2>/dev/null
+}
+
+# Create the cache directory, as the user it belongs to.
 ensure_cache_dir() {
     if [[ ! -d "$ASIMOV_CACHE_DIR" ]]; then
-        mkdir -p "$ASIMOV_CACHE_DIR" 2>/dev/null || {
+        as_target_user mkdir -p "$ASIMOV_CACHE_DIR" 2>/dev/null || {
             warn_unusable_cache "$ASIMOV_CACHE_DIR" "writable"
             return 0
         }
-    fi
-    if [[ "${EUID:-$(id -u)}" -eq 0 ]]; then
-        local target_user
-        target_user="$(asimov_target_user)"
-        if [[ -n "$target_user" && "$target_user" != "root" ]]; then
-            # Create the state files *before* the chown. Appending to an existing
-            # file never changes its owner, so every write later in this root run
-            # lands in a file the target user can still read next time. Chowning
-            # only the directory (as this did before) left root-owned files behind
-            # that broke the following user run outright — issue #122.
-            touch "$ASIMOV_EXCLUDED_STATE" "$ASIMOV_FAILED_STATE" \
-                  "$ASIMOV_PATH_CACHE" "$ASIMOV_SPOTLIGHT_STATE" \
-                  "$ASIMOV_BLIND_SPOTS" 2>/dev/null || true
-            chown -R "$target_user" "$ASIMOV_CACHE_DIR" 2>/dev/null || true
-        fi
     fi
     return 0
 }
@@ -157,14 +160,6 @@ finalize_path_cache() {
     } > "$ASIMOV_PATH_CACHE_TMP"
     mv -f "$ASIMOV_PATH_CACHE_TMP" "$ASIMOV_PATH_CACHE"
     ASIMOV_PATH_CACHE_TMP=""
-
-    if [[ "${EUID:-$(id -u)}" -eq 0 ]]; then
-        local target_user
-        target_user="$(asimov_target_user)"
-        if [[ -n "$target_user" && "$target_user" != "root" ]]; then
-            chown "$target_user" "$ASIMOV_PATH_CACHE" 2>/dev/null || true
-        fi
-    fi
 }
 
 # Drop entries whose directory no longer exists from Asimov's path cache.

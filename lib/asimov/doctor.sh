@@ -194,14 +194,15 @@ doctor_check_schedule() {
     done
 
     # A schedule in /Library/LaunchDaemons runs as root (`sudo brew services
-    # start asimov`, or an old install), and leaves root-owned files in the
-    # cache that break your own runs (#145). Name it as the cause.
+    # start asimov`, or an old install). Up to v0.12.0 it left root-owned files
+    # in the cache that broke your own runs (#145), so the fix clears the cache.
+    # Now it works as whoever is logged in, and as root when nobody is.
     local daemons_dir="${ASIMOV_DOCTOR_DAEMONS_DIR:-/Library/LaunchDaemons}"
     for label in "${ASIMOV_DOCTOR_LABELS[@]}"; do
         plist="${daemons_dir}/${label}.plist"
         [[ -f "$plist" ]] || continue
         active=$((active + 1))
-        doctor_problem "${label}: runs as root from ${daemons_dir}, which leaves root-owned files in ${ASIMOV_CACHE_DIR}"
+        doctor_problem "${label}: runs as root from ${daemons_dir}. Older versions left root-owned files in ${ASIMOV_CACHE_DIR} this way"
         if [[ "$label" == "$ASIMOV_BREW_LABEL" || "$label" == 'homebrew.mxcl.asimov' ]]; then
             doctor_fix "sudo brew services stop asimov"
             doctor_fix "sudo rm -rf $(printf %q "$ASIMOV_CACHE_DIR")"

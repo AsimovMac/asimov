@@ -29,7 +29,12 @@ write_spotlight_fixture() {
 load_spotlight_functions() {
   local lib="${BATS_TEST_DIRNAME}/../lib/asimov/spotlight.sh"
   msg_warn() { :; }
-  eval "$(awk '/^spotlight_has\(\)/,/^}/; /^spotlight_plist_entries\(\)/,/^}/; /^spotlight_add_paths\(\)/,/^}/; /^spotlight_remove_paths\(\)/,/^}/' "$lib")"
+  # Read by the sourced library.
+  # shellcheck disable=SC2034
+  ASIMOV_RUN_AS=
+  eval "$(awk '/^as_target_user\(\)/,/^}/' "${lib%/*}/bootstrap.sh")"
+  eval "$(awk '/^read_state\(\)/,/^}/; /^write_state\(\)/,/^}/' "${lib%/*}/cache.sh")"
+  eval "$(awk '/^spotlight_count\(\)/,/^}/; /^spotlight_has\(\)/,/^}/; /^spotlight_plist_entries\(\)/,/^}/; /^spotlight_add_paths\(\)/,/^}/; /^spotlight_remove_paths\(\)/,/^}/' "$lib")"
 }
 
 @test "spotlight without root refuses, names sudo, and leaves the plist alone" {
@@ -222,6 +227,7 @@ load_spotlight_functions() {
   local lib="${BATS_TEST_DIRNAME}/../lib/asimov"
   eval "$(awk '/^spotlight_backup_plist\(\)/,/^}/' "${lib}/spotlight.sh")"
   ensure_cache_dir() { :; }
+  write_state() { cat; }
   msg_error() { echo "$*"; }
   msg_hint() { echo "$*"; }
   ASIMOV_CACHE_DIR="$TEST_TEMP_DIR" run spotlight_backup_plist "${TEST_TEMP_DIR}/missing.plist"

@@ -10,24 +10,22 @@
 # Asimov only ever removes what it added. Each path it inserts is recorded in
 # ASIMOV_SPOTLIGHT_STATE, and `--remove` deletes exactly those entries. Spotlight
 # exclusion is independent of Time Machine exclusion: neither gates the other.
+#
+# Root rights are for the system plist only. Everything under ~/.cache/asimov is read
+# and written as the user, through read_state and write_state.
 
 # Print the candidate directories, one per line: the path cache, filtered to
 # directories that still exist, with nested paths folded into their outermost
-# ancestor (a Spotlight exclusion covers everything beneath it).
+# ancestor (a Spotlight exclusion covers everything beneath it). Any process of the
+# user can edit the cache, so a line that would hide the whole home is dropped.
 spotlight_candidates() {
-    cache_readable "$ASIMOV_PATH_CACHE" || return 0
     local line
-    while IFS= read -r line; do
+    { read_state "$ASIMOV_PATH_CACHE" || true; } | while IFS= read -r line; do
         [[ -z "$line" || "$line" == \#* ]] && continue
+        [[ "$line" == /* && "${ASIMOV_ROOT}/" != "${line%/}/"* ]] || continue
         [[ -d "$line" ]] || continue
         printf '%s\n' "$line"
-    done < "$ASIMOV_PATH_CACHE" | sort -u | dedup_nested_paths
-}
-
-# Print the paths Asimov has added and still records, one per line.
-spotlight_recorded() {
-    cache_readable "$ASIMOV_SPOTLIGHT_STATE" && cat "$ASIMOV_SPOTLIGHT_STATE"
-    return 0
+    done | sort -u | dedup_nested_paths
 }
 
 # Print the number of non-empty lines in the text $1.
@@ -58,30 +56,39 @@ spotlight_plist_entries() {
 # Prints the backup path. Reports the error and returns 1 when the copy fails.
 spotlight_backup_plist() {
     local plist="$1" backup="${ASIMOV_CACHE_DIR}/spotlight-VolumeConfiguration.plist.bak"
-    local target_user
     ensure_cache_dir
-    if ! cp -p "$plist" "$backup" 2>/dev/null; then
+    # This shell opens the plist, as root; the copy is written as the user.
+    if ! write_state "$backup" 2>/dev/null < "$plist"; then
         msg_error "asimov spotlight: could not back up ${plist}. Nothing was changed."
         msg_hint "If you already used sudo, give your terminal Full Disk Access in System Settings and try again."
         return 1
-    fi
-    # cp as root leaves the copy root-owned; hand it back, as ensure_cache_dir does.
-    target_user="$(asimov_target_user)"
-    if [[ "${EUID:-$(id -u)}" -eq 0 && -n "$target_user" && "$target_user" != "root" ]]; then
-        chown "$target_user" "$backup" 2>/dev/null || true
     fi
     printf '%s\n' "$backup"
 }
 
 # Insert each path in the newline-separated text $2 into the Exclusions array of the
-# plist $1, skipping any already present, and record each insert in the state file $3.
+# plist $1, skipping any already present, and record the inserts in the state file $3.
 # Sets SPOTLIGHT_ADDED and SPOTLIGHT_FAILED. The function does not check for root, so
 # the tests can run it against a fixture plist.
 spotlight_add_paths() {
-    local plist="$1" paths="$2" state_file="$3" path present
+    local plist="$1" paths="$2" state_file="$3" path present recorded new="" added=""
     SPOTLIGHT_ADDED=0
     SPOTLIGHT_FAILED=0
     present="$(spotlight_plist_entries "$plist")"
+    while IFS= read -r path; do
+        [[ -n "$path" ]] || continue
+        spotlight_has "$present" "$path" || new="${new}${path}"$'\n'
+    done < <(printf '%s\n' "$paths")
+    [[ -n "$new" ]] || return 0
+
+    # Record before inserting, so an interrupted run leaves nothing in the list that
+    # --remove does not know about.
+    if ! recorded="$(read_state "$state_file")" \
+        || ! printf '%s\n%s' "$recorded" "$new" | grep . | sort -u | write_state "$state_file"; then
+        msg_error "asimov spotlight: could not update ${state_file}. Nothing was changed."
+        SPOTLIGHT_FAILED="$(spotlight_count "$new")"
+        return 0
+    fi
 
     # plutil -insert Exclusions.0 fails unless the array exists, so create it first.
     # Failure here means it already exists, which is the usual case.
@@ -89,15 +96,19 @@ spotlight_add_paths() {
 
     while IFS= read -r path; do
         [[ -n "$path" ]] || continue
-        spotlight_has "$present" "$path" && continue
         if plutil -insert "Exclusions.0" -string "$path" "$plist" >/dev/null 2>&1; then
-            printf '%s\n' "$path" >> "$state_file"
+            added="${added}${path}"$'\n'
             SPOTLIGHT_ADDED=$((SPOTLIGHT_ADDED + 1))
         else
             msg_warn "${path}: could not be added to the Spotlight Privacy list (plutil error), skipping."
             SPOTLIGHT_FAILED=$((SPOTLIGHT_FAILED + 1))
         fi
-    done < <(printf '%s\n' "$paths")
+    done < <(printf '%s\n' "$new")
+
+    if [[ "$SPOTLIGHT_FAILED" -gt 0 ]]; then
+        { printf '%s\n%s' "$recorded" "$added" | grep . || true; } | sort -u | write_state "$state_file" \
+            || msg_warn "${state_file} could not be updated and still lists the skipped directories."
+    fi
     return 0
 }
 
@@ -106,7 +117,7 @@ spotlight_add_paths() {
 # the array from the end, so removing one entry never shifts an index still to visit.
 # Sets SPOTLIGHT_REMOVED and SPOTLIGHT_FAILED.
 spotlight_remove_paths() {
-    local plist="$1" state_file="$2" keep="${2}.tmp" count i value
+    local plist="$1" state_file="$2" recorded keep="" count i value
     SPOTLIGHT_REMOVED=0
     SPOTLIGHT_FAILED=0
 
@@ -117,7 +128,10 @@ spotlight_remove_paths() {
         SPOTLIGHT_FAILED=1
         return 0
     fi
-    : > "$keep"
+    if ! recorded="$(read_state "$state_file")"; then
+        SPOTLIGHT_FAILED=1
+        return 0
+    fi
 
     count="$(plutil -extract Exclusions raw -o - "$plist" 2>/dev/null || echo 0)"
     for ((i = ${count:-0} - 1; i >= 0; i--)); do
@@ -125,19 +139,17 @@ spotlight_remove_paths() {
             continue
         fi
         [[ -n "$value" ]] || continue
-        grep -Fxq -- "$value" "$state_file" || continue
+        spotlight_has "$recorded" "$value" || continue
         if plutil -remove "Exclusions.${i}" "$plist" >/dev/null 2>&1; then
             SPOTLIGHT_REMOVED=$((SPOTLIGHT_REMOVED + 1))
         else
-            printf '%s\n' "$value" >> "$keep"
+            keep="${keep}${value}"$'\n'
             msg_warn "${value}: could not be removed from the Spotlight Privacy list (plutil error)."
             SPOTLIGHT_FAILED=$((SPOTLIGHT_FAILED + 1))
         fi
     done
-    # Write back in place rather than mv: the temp file is root-owned, and replacing the
-    # state file with it would leave the console user unable to read it (issue #122).
-    cat "$keep" > "$state_file"
-    rm -f "$keep"
+    printf '%s' "$keep" | write_state "$state_file" \
+        || msg_warn "${state_file} could not be updated and still lists the removed directories."
     return 0
 }
 
@@ -164,7 +176,7 @@ spotlight_add() {
     if [[ -r "$plist" ]]; then
         existing="$(spotlight_plist_entries "$plist")"
     else
-        existing="$(spotlight_recorded)"
+        existing="$(read_state "$ASIMOV_SPOTLIGHT_STATE" || true)"
         approximate=1
     fi
     while IFS= read -r path; do
@@ -211,7 +223,7 @@ spotlight_add() {
 # Undo the exclusions Asimov added, and nothing else.
 spotlight_remove() {
     local plist="$ASIMOV_SPOTLIGHT_PLIST" recorded backup
-    recorded="$(spotlight_recorded)"
+    recorded="$(read_state "$ASIMOV_SPOTLIGHT_STATE")" || return 1
     if [[ -z "$recorded" ]]; then
         printf 'Nothing to undo: Asimov has not added any Spotlight exclusions.\n'
         return 0
@@ -252,7 +264,7 @@ cmd_spotlight() {
         exit 1
     fi
 
-    if [[ -z "$ASIMOV_DRY_RUN" && "${EUID:-$(id -u)}" -ne 0 ]]; then
+    if [[ -z "$ASIMOV_DRY_RUN" ]] && ! asimov_is_root; then
         msg_error "asimov spotlight: the Spotlight Privacy list is root-only, so this needs sudo."
         msg_hint "Run: sudo asimov ${command}"
         exit 1

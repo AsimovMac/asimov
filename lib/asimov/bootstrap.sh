@@ -70,8 +70,7 @@ verbose_timing() {
 }
 
 # Print the user a root run works for: whoever ran sudo, else the console user.
-# Every root path uses this one lookup, so the home that is read and the owner the
-# cache is handed to are always the same person. Prints nothing when unknown.
+# Prints nothing when unknown.
 # /usr/bin/stat because a Homebrew GNU stat on PATH takes different flags.
 asimov_target_user() {
     if [[ -n "${SUDO_USER:-}" && "$SUDO_USER" != "root" ]]; then
@@ -88,23 +87,64 @@ user_home() {
         | sed -n -e 's/^NFSHomeDirectory: //p' -e 's/^ //p' || true
 }
 
-# Resolve the root directory to scan (the target user's home when running as root).
-resolve_asimov_root() {
-    if [[ "${EUID:-$(id -u)}" -eq 0 ]]; then
-        local target_user
-        target_user="$(asimov_target_user)"
-        if [[ -n "$target_user" && "$target_user" != "root" ]]; then
-            local root_dir
-            root_dir="$(user_home "$target_user")"
-            if [[ -n "$root_dir" ]]; then
-                echo "$root_dir"
-                return
-            fi
-        fi
-        echo ~
-    else
-        echo ~
+asimov_is_root() {
+    [[ "$EUID" -eq 0 ]]
+}
+
+# Give up root rights for everything in the target user's home. A process of that
+# user can put a symlink or hard link at any path there, so root must not write to
+# it, and no check before the write closes that race. Called with the command line,
+# before anything is read or created.
+#
+# Every command except `spotlight` restarts as the user and never returns here.
+# `spotlight` needs root for the system plist, so it goes on as root, with
+# ASIMOV_RUN_AS set for as_target_user. ASIMOV_RUN_AS is empty when not root, and
+# when there is no user to work for: root then works in its own home.
+drop_root() {
+    ASIMOV_RUN_AS=
+    asimov_is_root || return 0
+
+    # Root's TMPDIR can point into the user's folders, and the user cannot use root's.
+    unset TMPDIR
+
+    local user uid=0
+    user="$(asimov_target_user)"
+    [[ -n "$user" ]] && uid="$(id -u "$user" 2>/dev/null || echo 0)"
+    # Uid 0 under any name is root itself. Restarting as that would never end.
+    if [[ "$uid" -eq 0 ]]; then
+        # sudo on macOS keeps the caller's HOME.
+        export HOME=~root
+        return 0
     fi
+    ASIMOV_RUN_AS="$user"
+
+    # The user may not be able to read root's working directory, and find then
+    # finds nothing. Only a relative directory argument needs it.
+    [[ -n "$ASIMOV_SCAN_DIR" && "$ASIMOV_SCAN_DIR" != /* ]] || cd /
+
+    [[ "$ASIMOV_COMMAND" == spotlight ]] && return 0
+    # $BASH, not the shebang: keep the interpreter this run already has. sudo clears
+    # the environment, so the two overrides go along by name.
+    exec sudo -n -H -u "$user" -- /usr/bin/env \
+        "ASIMOV_LIB=${ASIMOV_LIB}" "ASIMOV_DATA=${ASIMOV_DATA}" "$BASH" "$ASIMOV_SELF" "$@"
+}
+
+# Run a command with the rights of the user a root run works for (see drop_root).
+as_target_user() {
+    if [[ -n "$ASIMOV_RUN_AS" ]]; then
+        sudo -n -u "$ASIMOV_RUN_AS" -- "$@"
+    else
+        "$@"
+    fi
+}
+
+# Resolve the root directory to scan: the home of the user this run works for.
+resolve_asimov_root() {
+    local root_dir=""
+    if [[ -n "$ASIMOV_RUN_AS" ]]; then
+        root_dir="$(user_home "$ASIMOV_RUN_AS")"
+    fi
+    echo "${root_dir:-$HOME}"
 }
 
 # Create the temp files used to track excluded sizes and pre-existing exclusions,

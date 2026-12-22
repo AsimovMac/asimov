@@ -248,6 +248,8 @@ sudo asimov spotlight --remove   # undo only what Asimov added
 
 Spotlight's Privacy list is a system plist that only root can read or write, which is why this is its own command: a scan never needs `sudo`, and the schedule never runs it. Run a scan first so the cache is current (plain `asimov`: a run on one directory does not fill the cache), then run `sudo asimov spotlight` whenever you want new directories picked up.
 
+Root rights are used for that system plist only. Asimov reads and writes its own files in `~/.cache/asimov` as you, not as root.
+
 Before writing, Asimov copies `VolumeConfiguration.plist` to `~/.cache/asimov/spotlight-VolumeConfiguration.plist.bak`, skips paths already in the list, and restarts Spotlight's metadata server (`mds`) only when something changed. Every path it adds is recorded, and `--remove` deletes exactly those entries and nothing you added yourself.
 
 ## Schedule
@@ -280,6 +282,10 @@ To start a stopped schedule again:
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.stevegrunwell.asimov.plist   # curl or source install
 make install                                                                             # source install, from the clone
 ```
+
+### Running as root
+
+Asimov does not need root. `sudo asimov`, or a schedule in `/Library/LaunchDaemons`, restarts itself as you: the user who ran `sudo`, or else the user who is logged in. Its files stay yours, and it can only exclude folders that you can write to. For a folder that only root can write to, run `sudo tmutil addexclusion <folder>` yourself. When nobody is logged in, a root schedule scans root's own home. `asimov doctor` shows how to move a root schedule to your user.
 
 ### Folders a scheduled run cannot reach
 

@@ -134,6 +134,7 @@ tests/
   format.bats           # Unit tests for format_size_kb()
   install.bats          # Tests for the installers and the uninstaller
   plist.bats            # Tests for the LaunchAgent plist
+  root.bats             # Tests for runs as root, with a mock sudo
   test_helper.bash      # Shared setup/teardown and assertions
   bin/tmutil            # Mock tmutil for testing
   bin/mdfind            # Mock mdfind for testing
