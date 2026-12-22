@@ -8,6 +8,10 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 
 ### Added
 
+- More opt-in global caches: rustup toolchains, Cargo (`registry`, `git`), Dart pub
+  (`hosted`, `git`), pnpm, Bun and the Android SDK. If you already set
+  `[fixed_dirs] enabled = true`, the next run excludes them. Thanks @romamo
+  ([#144](https://github.com/AsimovMac/asimov/issues/144)).
 - `asimov spotlight`: exclude the cached dependency directories from Spotlight indexing by
   updating the Privacy list. Needs `sudo` and is never run by the schedule. `--dry-run`
   previews without root; `--remove` undoes only what Asimov added. The plist is backed up

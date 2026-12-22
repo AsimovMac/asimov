@@ -303,6 +303,74 @@ enabled = true"
   assert_excluded "${HOME}/.vagrant.d/boxes"
 }
 
+@test "excludes the rustup toolchains when fixed dirs are enabled" {
+  mkdir -p "${HOME}/.rustup/toolchains"
+  write_config "[fixed_dirs]
+enabled = true"
+  run_asimov
+  assert_excluded "${HOME}/.rustup/toolchains"
+}
+
+@test "excludes the Cargo registry but not installed binaries when fixed dirs are enabled" {
+  mkdir -p "${HOME}/.cargo/registry" "${HOME}/.cargo/bin"
+  write_config "[fixed_dirs]
+enabled = true"
+  run_asimov
+  assert_excluded "${HOME}/.cargo/registry"
+  refute_excluded "${HOME}/.cargo/bin"
+}
+
+@test "excludes the Cargo git dependencies when fixed dirs are enabled" {
+  mkdir -p "${HOME}/.cargo/git"
+  write_config "[fixed_dirs]
+enabled = true"
+  run_asimov
+  assert_excluded "${HOME}/.cargo/git"
+}
+
+@test "excludes the Dart pub hosted packages but not activated executables when fixed dirs are enabled" {
+  mkdir -p "${HOME}/.pub-cache/hosted" "${HOME}/.pub-cache/bin"
+  write_config "[fixed_dirs]
+enabled = true"
+  run_asimov
+  assert_excluded "${HOME}/.pub-cache/hosted"
+  refute_excluded "${HOME}/.pub-cache/bin"
+}
+
+@test "excludes the Dart pub git dependencies when fixed dirs are enabled" {
+  mkdir -p "${HOME}/.pub-cache/git"
+  write_config "[fixed_dirs]
+enabled = true"
+  run_asimov
+  assert_excluded "${HOME}/.pub-cache/git"
+}
+
+@test "excludes the pnpm store when fixed dirs are enabled" {
+  # Library is a skip path for the scan; fixed dirs inside it still apply.
+  mkdir -p "${HOME}/Library/pnpm/store"
+  write_config "[fixed_dirs]
+enabled = true"
+  run_asimov
+  assert_excluded "${HOME}/Library/pnpm/store"
+}
+
+@test "excludes the Bun install cache when fixed dirs are enabled" {
+  mkdir -p "${HOME}/.bun/install/cache"
+  write_config "[fixed_dirs]
+enabled = true"
+  run_asimov
+  assert_excluded "${HOME}/.bun/install/cache"
+}
+
+@test "excludes the Android SDK when fixed dirs are enabled" {
+  # Library is a skip path for the scan; fixed dirs inside it still apply.
+  mkdir -p "${HOME}/Library/Android/sdk"
+  write_config "[fixed_dirs]
+enabled = true"
+  run_asimov
+  assert_excluded "${HOME}/Library/Android/sdk"
+}
+
 @test "does not re-exclude already excluded fixed directory" {
   mkdir -p "${HOME}/.cache"
   write_config "[fixed_dirs]
