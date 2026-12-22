@@ -132,7 +132,7 @@ tests/
   cache.bats            # Tests for the path cache
   doctor.bats           # Tests for the doctor subcommand
   format.bats           # Unit tests for format_size_kb()
-  install.bats          # Tests for the source installer and uninstaller
+  install.bats          # Tests for the installers and the uninstaller
   plist.bats            # Tests for the LaunchAgent plist
   test_helper.bash      # Shared setup/teardown and assertions
   bin/tmutil            # Mock tmutil for testing
