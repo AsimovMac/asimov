@@ -217,14 +217,26 @@ prune_path_cache() {
 # they don't line up (e.g. tmutil can't read exclusions at all), the state is
 # printed unchecked, as before. Not `-X`: its XML reports a missing path as not
 # excluded, losing [UNKNOWN].
+# Print the Time Machine status of each newline-separated path, one per line and
+# in the same order: "[Excluded", "[Included" or "[UNKNOWN". One batched
+# `tmutil isexcluded` call (xargs splits it only past the argument limit).
+# tmutil prints symlinks resolved, so lines are matched to paths by position,
+# never by path text. Prints nothing and returns 1 when the output does not
+# line up with the input, e.g. when tmutil cannot read exclusions at all.
+tmutil_statuses() {
+    local paths="$1" statuses
+    statuses="$(printf '%s\n' "$paths" | tr '\n' '\0' \
+        | xargs -0 tmutil isexcluded 2>/dev/null | grep '^\[' | cut -d ']' -f1 || true)"
+    [[ -n "$statuses" \
+        && "$(printf '%s\n' "$statuses" | wc -l)" -eq "$(printf '%s\n' "$paths" | wc -l)" ]] || return 1
+    printf '%s\n' "$statuses"
+}
+
 verified_excluded_state() {
     local paths statuses
     paths="$(grep -v '^$' "$ASIMOV_EXCLUDED_STATE" | sort -u || true)"
     [[ -n "$paths" ]] || return 0
-    statuses="$(printf '%s\n' "$paths" | tr '\n' '\0' \
-        | xargs -0 tmutil isexcluded 2>/dev/null | grep '^\[' | cut -d ']' -f1 || true)"
-    if [[ -z "$statuses" \
-        || "$(printf '%s\n' "$statuses" | wc -l)" -ne "$(printf '%s\n' "$paths" | wc -l)" ]]; then
+    if ! statuses="$(tmutil_statuses "$paths")"; then
         msg_warn "Could not check ${ASIMOV_EXCLUDED_STATE} with tmutil isexcluded — trusting it as is."
         msg_hint "If this keeps happening, rebuild it with: asimov --no-read-cache"
         printf '%s\n' "$paths"

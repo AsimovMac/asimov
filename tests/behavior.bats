@@ -1105,6 +1105,30 @@ dirs = ${external}"
   [[ "$output" == *"Would exclude: ${HOME}/prune/app/node_modules"* ]]
 }
 
+@test "checks uncached candidates together and preserves mixed exclusion status" {
+  create_project "Code/already excluded" "package.json" "node_modules"
+  create_project "Code/new project" "package.json" "node_modules"
+  echo "${HOME}/Code/already excluded/node_modules" > "$ASIMOV_TEST_EXCLUSIONS"
+  log_tmutil_calls
+  run_asimov --no-cache --dry-run
+  [[ "$status" -eq 0 ]] || return 1
+  [[ "$output" == *"Would exclude: ${HOME}/Code/new project/node_modules"* ]] || return 1
+  [[ "$output" != *"Would exclude: ${HOME}/Code/already excluded/node_modules"* ]] || return 1
+  [[ "$(tmutil_calls isexcluded | wc -l | tr -d ' ')" -eq 1 ]] || return 1
+  [[ "$(count_exclusions)" -eq 1 ]]
+}
+
+@test "falls back to one check per path when the batched check fails" {
+  create_project "Code/already excluded" "package.json" "node_modules"
+  create_project "Code/new project" "package.json" "node_modules"
+  echo "${HOME}/Code/already excluded/node_modules" > "$ASIMOV_TEST_EXCLUSIONS"
+  # The batch answers for one path, then crashes; per-path checks still work.
+  ASIMOV_TEST_TMUTIL_ISEXCLUDED_LIMIT=1 run_asimov --no-cache --dry-run
+  [[ "$status" -eq 0 ]] || return 1
+  [[ "$output" == *"Would exclude: ${HOME}/Code/new project/node_modules"* ]] || return 1
+  [[ "$output" != *"Would exclude: ${HOME}/Code/already excluded/node_modules"* ]]
+}
+
 # =============================================================================
 # Application caches ([app_caches], data/app-caches.tsv)
 # =============================================================================

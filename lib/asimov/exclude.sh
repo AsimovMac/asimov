@@ -37,7 +37,7 @@ record_excluded_path() {
 #   1. Bulk grep against Spotlight + persistent state (instant, catches ~90%;
 #      the state is re-checked with one batched tmutil isexcluded call per run)
 #   2. Filter descendants of fixed dirs (instant, catches ~5%)
-#   3. tmutil isexcluded per-path guard (fast, catches remaining stale entries)
+#   3. batched tmutil isexcluded guard (catches remaining stale entries)
 exclude_paths_from_stdin() {
     local path
     local -a all_paths=()
@@ -124,11 +124,26 @@ exclude_paths_from_stdin() {
     # of calling addexclusion and never persists state.
     verbose_timing "Excluding ${#to_exclude[@]} paths via tmutil…"
     [[ -z "$ASIMOV_DRY_RUN" && -z "$ASIMOV_NO_WRITE_CACHE" ]] && ensure_cache_dir
+    # Batch the read-only checks: starting tmutil once per path dominated a warm
+    # scan. Writes stay per path. If the batch output can't be trusted, fall back
+    # to one check per path, as before, never straight to addexclusion.
+    local -a statuses=()
+    local status_lines status
+    if status_lines="$(tmutil_statuses "$(printf '%s\n' "${to_exclude[@]}")")"; then
+        while IFS= read -r status; do statuses+=("$status"); done < <(printf '%s\n' "$status_lines")
+    fi
     local tmutil_i=0 skipped_already=0
     for path in "${to_exclude[@]}"; do
         tmutil_i=$((tmutil_i + 1))
+        if [[ ${#statuses[@]} -gt 0 ]]; then
+            status="${statuses[tmutil_i - 1]:-}"
+        elif tmutil isexcluded "$path" 2>/dev/null | grep -Fq '[Excluded]'; then
+            status='[Excluded'
+        else
+            status=''
+        fi
         # Ground-truth check: is this path actually already excluded?
-        if tmutil isexcluded "$path" 2>/dev/null | grep -Fq '[Excluded]'; then
+        if [[ "$status" == '[Excluded' ]]; then
             skipped_already=$((skipped_already + 1))
             # Persist so we skip it via the fast cache next time (not in dry-run / no-write)
             [[ -z "$ASIMOV_DRY_RUN" && -z "$ASIMOV_NO_WRITE_CACHE" ]] && append_state "$path" "$ASIMOV_EXCLUDED_STATE"
