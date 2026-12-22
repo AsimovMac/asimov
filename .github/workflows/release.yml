@@ -45,7 +45,7 @@ jobs:
           fi
 
           NOTES_FILE=$(mktemp)
-          awk '/^## \['"$BASE_VERSION"'\]/{found=1; next} found && /^## /{exit} found{print}' CHANGELOG.md > "$NOTES_FILE"
+          scripts/release-notes.sh "$BASE_VERSION" > "$NOTES_FILE"
 
           # Asimov is a launcher plus a library and data files, so the asset is a
           # tarball of all three rather than a single script. It unpacks to
