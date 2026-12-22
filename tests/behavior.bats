@@ -1724,3 +1724,15 @@ extra = ${HOME}/Code"
   [[ "$output" == *"Would exclude: ${HOME}/Code/export"* ]] || return 1
   [[ ! -e "${HOME}/.config" ]]
 }
+
+@test "a dry run with --full-scan keeps the saved state" {
+  create_project "Code/app" "package.json" "node_modules"
+  run_asimov
+  local before
+  before="$(cat "${HOME}/.cache/asimov/excluded")"
+  [[ -n "$before" ]] || return 1
+
+  run_asimov --dry-run --full-scan
+  [[ "$status" -eq 0 ]] || return 1
+  [[ "$(cat "${HOME}/.cache/asimov/excluded")" == "$before" ]]
+}

@@ -86,7 +86,7 @@ cmd_scan() {
     # With a directory argument, only what is known about that directory is cleared.
     if [[ -n "$ASIMOV_NO_READ_CACHE" && -z "$ASIMOV_NO_WRITE_CACHE" && -n "$ASIMOV_SCAN_DIR" ]]; then
         [[ -n "$ASIMOV_DRY_RUN" ]] || forget_state_under "${ASIMOV_SCAN_DIRS[0]}"
-    elif [[ -n "$ASIMOV_NO_READ_CACHE" && -z "$ASIMOV_NO_WRITE_CACHE" ]]; then
+    elif [[ -n "$ASIMOV_NO_READ_CACHE" && -z "$ASIMOV_NO_WRITE_CACHE" && -z "$ASIMOV_DRY_RUN" ]]; then
         # mdfind_seen: written by v0.12.0 and older, no longer read.
         rm -f "$ASIMOV_EXCLUDED_STATE" "$ASIMOV_FAILED_STATE" "$ASIMOV_BLIND_SPOTS" \
               "${ASIMOV_CACHE_DIR}/mdfind_seen" 2>/dev/null || true
