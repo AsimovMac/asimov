@@ -69,14 +69,26 @@ verbose_timing() {
     printf '%s  [%ds] %s%s\n' "$ASIMOV_ERR_DIM" "$SECONDS" "$1" "$ASIMOV_ERR_RESET" >&2
 }
 
-# Resolve the root directory to scan (console user's home when running as root).
+# Print the user a root run works for: whoever ran sudo, else the console user.
+# Every root path uses this one lookup, so the home that is read and the owner the
+# cache is handed to are always the same person. Prints nothing when unknown.
+# /usr/bin/stat because a Homebrew GNU stat on PATH takes different flags.
+asimov_target_user() {
+    if [[ -n "${SUDO_USER:-}" && "$SUDO_USER" != "root" ]]; then
+        printf '%s\n' "$SUDO_USER"
+        return 0
+    fi
+    /usr/bin/stat -f '%Su' /dev/console 2>/dev/null || true
+}
+
+# Resolve the root directory to scan (the target user's home when running as root).
 resolve_asimov_root() {
     if [[ "${EUID:-$(id -u)}" -eq 0 ]]; then
-        local console_user
-        console_user="$(stat -f '%Su' /dev/console 2>/dev/null || echo '')"
-        if [[ -n "$console_user" && "$console_user" != "root" ]]; then
+        local target_user
+        target_user="$(asimov_target_user)"
+        if [[ -n "$target_user" && "$target_user" != "root" ]]; then
             local root_dir
-            root_dir="$(dscl . -read "/Users/${console_user}" NFSHomeDirectory 2>/dev/null | awk '{print $2}')"
+            root_dir="$(dscl . -read "/Users/${target_user}" NFSHomeDirectory 2>/dev/null | awk '{print $2}')"
             if [[ -n "$root_dir" ]]; then
                 echo "$root_dir"
                 return

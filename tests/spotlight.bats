@@ -203,3 +203,29 @@ load_spotlight_functions() {
   [[ "$output" == *"only an approximation"* ]]
   [[ "$output" == *"sudo asimov spotlight --dry-run"* ]]
 }
+
+@test "spotlight rejects a directory argument" {
+  mkdir -p "${HOME}/Code"
+  run_asimov spotlight --dry-run "${HOME}/Code"
+  [[ "$status" -eq 1 ]] || return 1
+  [[ "$output" == *"takes no directory"* ]]
+}
+
+@test "a root run works for the sudo user, not the console user" {
+  eval "$(awk '/^asimov_target_user\(\)/,/^}/' "${BATS_TEST_DIRNAME}/../lib/asimov/bootstrap.sh")"
+  [[ "$(SUDO_USER=someone-else asimov_target_user)" == "someone-else" ]] || return 1
+  # sudo from a root shell names nobody useful, so it falls back to the console user.
+  [[ "$(SUDO_USER=root asimov_target_user)" == "$(SUDO_USER='' asimov_target_user)" ]]
+}
+
+@test "a failed backup changes nothing and mentions Full Disk Access" {
+  local lib="${BATS_TEST_DIRNAME}/../lib/asimov"
+  eval "$(awk '/^spotlight_backup_plist\(\)/,/^}/' "${lib}/spotlight.sh")"
+  ensure_cache_dir() { :; }
+  msg_error() { echo "$*"; }
+  msg_hint() { echo "$*"; }
+  ASIMOV_CACHE_DIR="$TEST_TEMP_DIR" run spotlight_backup_plist "${TEST_TEMP_DIR}/missing.plist"
+  [[ "$status" -eq 1 ]] || return 1
+  [[ "$output" == *"Nothing was changed"* ]] || return 1
+  [[ "$output" == *"Full Disk Access"* ]]
+}

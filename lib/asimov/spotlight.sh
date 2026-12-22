@@ -55,16 +55,20 @@ spotlight_plist_entries() {
 
 # Copy the plist aside before writing to it. One copy is kept, overwritten on each
 # write, so it always holds the list as it was before the most recent change.
-# Prints the backup path. Returns 1 when the copy fails.
+# Prints the backup path. Reports the error and returns 1 when the copy fails.
 spotlight_backup_plist() {
     local plist="$1" backup="${ASIMOV_CACHE_DIR}/spotlight-VolumeConfiguration.plist.bak"
-    local console_user
+    local target_user
     ensure_cache_dir
-    cp -p "$plist" "$backup" 2>/dev/null || return 1
+    if ! cp -p "$plist" "$backup" 2>/dev/null; then
+        msg_error "asimov spotlight: could not back up ${plist}. Nothing was changed."
+        msg_hint "If you already used sudo, give your terminal Full Disk Access in System Settings and try again."
+        return 1
+    fi
     # cp as root leaves the copy root-owned; hand it back, as ensure_cache_dir does.
-    console_user="${SUDO_USER:-$(/usr/bin/stat -f '%Su' /dev/console 2>/dev/null || echo '')}"
-    if [[ "${EUID:-$(id -u)}" -eq 0 && -n "$console_user" && "$console_user" != "root" ]]; then
-        chown "$console_user" "$backup" 2>/dev/null || true
+    target_user="$(asimov_target_user)"
+    if [[ "${EUID:-$(id -u)}" -eq 0 && -n "$target_user" && "$target_user" != "root" ]]; then
+        chown "$target_user" "$backup" 2>/dev/null || true
     fi
     printf '%s\n' "$backup"
 }
@@ -188,10 +192,7 @@ spotlight_add() {
         return 0
     fi
 
-    if ! backup="$(spotlight_backup_plist "$plist")"; then
-        msg_error "asimov spotlight: could not back up ${plist}. Nothing was changed."
-        return 1
-    fi
+    backup="$(spotlight_backup_plist "$plist")" || return 1
     spotlight_add_paths "$plist" "$pending" "$ASIMOV_SPOTLIGHT_STATE"
     if [[ "$SPOTLIGHT_ADDED" -gt 0 ]]; then
         # Spotlight only re-reads the Privacy list after its metadata server restarts.
@@ -224,10 +225,7 @@ spotlight_remove() {
         return 0
     fi
 
-    if ! backup="$(spotlight_backup_plist "$plist")"; then
-        msg_error "asimov spotlight: could not back up ${plist}. Nothing was changed."
-        return 1
-    fi
+    backup="$(spotlight_backup_plist "$plist")" || return 1
     spotlight_remove_paths "$plist" "$ASIMOV_SPOTLIGHT_STATE"
     if [[ "$SPOTLIGHT_REMOVED" -gt 0 ]]; then
         killall mds >/dev/null 2>&1 || true
@@ -247,6 +245,12 @@ spotlight_remove() {
 cmd_spotlight() {
     local command="spotlight"
     [[ -n "$ASIMOV_REMOVE" ]] && command="spotlight --remove"
+
+    if [[ -n "$ASIMOV_SCAN_DIR" ]]; then
+        msg_error "asimov spotlight: takes no directory, it works from the last scan: ${ASIMOV_SCAN_DIR}"
+        msg_hint "Run: sudo asimov ${command}"
+        exit 1
+    fi
 
     if [[ -z "$ASIMOV_DRY_RUN" && "${EUID:-$(id -u)}" -ne 0 ]]; then
         msg_error "asimov spotlight: the Spotlight Privacy list is root-only, so this needs sudo."
