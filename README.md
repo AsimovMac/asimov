@@ -125,7 +125,7 @@ sudo mdfind "com_apple_backup_excludeItem = 'com.apple.backupd'"   # what's actu
 If `mdfind` doesn't list your projects, the run isn't reaching them. The two usual causes:
 
 - **Projects live outside your home directory.** Add them with [`[scan] extra`](#scan-more-than-your-home-directory).
-- **The schedule isn't loaded.** Check with `launchctl print gui/$(id -u)/com.stevegrunwell.asimov`, and see [Schedule](#schedule).
+- **The schedule isn't loaded.** `asimov doctor` tells you, and [Schedule](#schedule) has the command to start it.
 
 
 ## Usage
@@ -246,11 +246,33 @@ Before writing, Asimov copies `VolumeConfiguration.plist` to `~/.cache/asimov/sp
 
 ## Schedule
 
-The curl and source installers set up a daily launchd job automatically. To trigger one immediately or stop the schedule:
+Asimov can run once a day as a launchd job. The commands depend on how you installed it. With any install method, `asimov` runs it once right now and `asimov doctor` tells you whether it is scheduled.
+
+### Homebrew
 
 ```sh
-launchctl kickstart gui/$(id -u)/com.stevegrunwell.asimov   # run now
+brew services start asimov   # start schedule
+brew services stop asimov    # stop schedule
+brew services info asimov    # scheduled if it says "Loaded: true"
+```
+
+`Running: false` is normal between runs.
+
+### curl and source
+
+The curl and source installers set up the schedule automatically.
+
+```sh
 launchctl bootout   gui/$(id -u)/com.stevegrunwell.asimov   # stop schedule
+launchctl kickstart gui/$(id -u)/com.stevegrunwell.asimov   # run the scheduled job now
+launchctl print     gui/$(id -u)/com.stevegrunwell.asimov   # "Could not find service" means not scheduled
+```
+
+To start a stopped schedule again:
+
+```sh
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.stevegrunwell.asimov.plist   # curl install
+make install                                                                             # source install, from the clone
 ```
 
 ## Configuration
@@ -361,10 +383,16 @@ cd asimov && make install
 ## Uninstall
 
 ```sh
-rm -rf ~/.local/bin/asimov ~/.local/libexec/asimov ~/.local/share/asimov   # curl install
-brew uninstall asimov                                                      # Homebrew
-launchctl bootout gui/$(id -u)/com.stevegrunwell.asimov                    # stop schedule
-make uninstall                                                             # source install
+# Homebrew
+brew services stop asimov
+brew uninstall asimov
+
+# curl install
+launchctl bootout gui/$(id -u)/com.stevegrunwell.asimov
+rm -rf ~/.local/bin/asimov ~/.local/libexec/asimov ~/.local/share/asimov ~/Library/LaunchAgents/com.stevegrunwell.asimov.plist
+
+# source install, from the clone
+make uninstall
 ```
 
 ## Upgrading
