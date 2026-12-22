@@ -67,13 +67,16 @@ bench-home:
 ## —————————— 📦 Installation ——————————————————————————————————
 
 
-NAME ?= asimov
+# Without this, an old `make uninstall NAME=asimov2` would remove the default install.
+ifeq ($(origin NAME),command line)
+$(error NAME= was removed, use PREFIX=/some/folder for a separate install)
+endif
 
-install: ## Install Asimov and schedule via launchd (NAME=asimov2 to install under a different name for testing)
-	@NAME=$(NAME) scripts/install.sh
+install: ## Install Asimov and schedule via launchd (PREFIX=/some/folder for a separate test install)
+	@scripts/install.sh
 
-uninstall: ## Uninstall Asimov and remove launchd schedule (NAME=asimov2 to remove a non-default install)
-	@NAME=$(NAME) scripts/uninstall.sh
+uninstall: ## Uninstall Asimov and remove its launchd schedule (PREFIX=/some/folder for a separate install)
+	@scripts/uninstall.sh
 
 
 ## —————————— 🚀 Release ———————————————————————————————————————
