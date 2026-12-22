@@ -105,11 +105,17 @@ resolve_asimov_root() {
 #
 # Temp files hold the full home-directory layout, so the umask in bin/asimov keeps
 # them private (0600/0700).
+#
+# bash 3.2 runs the EXIT trap with status 0 after an unbound variable, so a run
+# counts as a success only when asimov_main got to the end.
 init_temp_files() {
     ASIMOV_SIZE_LOG="$(mktemp)"
     ASIMOV_EXCLUDED_CACHE="$(mktemp)"
     ASIMOV_PATH_CACHE_TMP=""
-    trap 'rm -f "$ASIMOV_SIZE_LOG" "$ASIMOV_EXCLUDED_CACHE" "$ASIMOV_PATH_CACHE_TMP"' EXIT
+    trap 'asimov_status=$?
+        [[ -n "${ASIMOV_FINISHED:-}" || $asimov_status -ne 0 ]] || asimov_status=1
+        rm -f "$ASIMOV_SIZE_LOG" "$ASIMOV_EXCLUDED_CACHE" "$ASIMOV_PATH_CACHE_TMP"
+        exit $asimov_status' EXIT
 }
 
 # Resolve ASIMOV_ROOT and every path derived from it.

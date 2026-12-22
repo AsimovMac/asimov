@@ -338,8 +338,13 @@ doctor_check_config() {
                         doctor_problem "[${section}] ${key} must be true or false, not '${value}', in ${ASIMOV_CONFIG_FILE}"
                     fi
                     ;;
-                fixed_dirs:enabled|fixed_dirs:extra|scan:extra|scan:dirs|\
-                sentinels:extra|sentinels:disabled|skip_paths:extra) ;;
+                sentinels:extra|sentinels:disabled)
+                    if ! is_sentinel_pair "$value"; then
+                        problems=$((problems + 1))
+                        doctor_problem "[sentinels] ${key} needs a directory and a sentinel, not '${value}', in ${ASIMOV_CONFIG_FILE}"
+                    fi
+                    ;;
+                fixed_dirs:enabled|fixed_dirs:extra|scan:extra|scan:dirs|skip_paths:extra) ;;
                 *)
                     # A key under an already-reported section is the same fault.
                     case "$section" in

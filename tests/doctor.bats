@@ -498,3 +498,14 @@ enabled = no"
   [[ "$status" -eq 1 ]] || return 1
   [[ "$output" == *"[markers] enabled must be true or false"* ]]
 }
+
+@test "doctor flags a [sentinels] value that is not a pair" {
+  write_config "[sentinels]
+extra = node_modules
+disabled = vendor Gemfile"
+  run_asimov doctor
+  [[ "$status" -eq 1 ]] || return 1
+  [[ "$output" == *"extra needs a directory and a sentinel, not 'node_modules'"* ]] || return 1
+  [[ "$output" != *"skipping"* ]] || return 1
+  [[ "$output" == *"1 problem found"* ]]
+}

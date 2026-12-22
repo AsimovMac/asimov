@@ -748,6 +748,36 @@ extra = .custom-deps *.x'; touch ${pwned}; '"
   [[ "$output" =~ "not a directory" ]]
 }
 
+@test "a [sentinels] value that is not a pair is skipped with a warning" {
+  create_project "Code/app" "package.json" "node_modules"
+  create_project "Code/own" "my.toml" "generated"
+  write_config "[sentinels]
+extra = node_modules
+extra = generated my.toml too
+extra = generated my.toml
+disabled = vendor"
+  run_asimov
+  [[ "$status" -eq 0 ]] || return 1
+  [[ "$output" == *"extra needs a directory and a sentinel, skipping: 'node_modules'"* ]] || return 1
+  [[ "$output" == *"skipping: 'generated my.toml too'"* ]] || return 1
+  [[ "$output" == *"disabled needs a directory and a sentinel, skipping: 'vendor'"* ]] || return 1
+  assert_excluded "${HOME}/Code/app/node_modules" || return 1
+  assert_excluded "${HOME}/Code/own/generated" || return 1
+
+  # The cached run reads the same list.
+  run_asimov
+  [[ "$status" -eq 0 ]]
+}
+
+@test "a run that dies on an unbound variable does not exit 0" {
+  # A library whose scan command dies halfway, as a bug would.
+  cp -R "${BATS_TEST_DIRNAME}/../lib/asimov" "${TEST_TEMP_DIR}/lib"
+  echo 'cmd_scan() { echo "$no_such_variable"; }' >> "${TEST_TEMP_DIR}/lib/main.sh"
+  ASIMOV_LIB="${TEST_TEMP_DIR}/lib" ASIMOV_DATA="${BATS_TEST_DIRNAME}/../data" run_asimov
+  [[ "$output" == *"unbound variable"* ]] || return 1
+  [[ "$status" -ne 0 ]]
+}
+
 # =============================================================================
 # Newlines in folder names: they must never name another folder
 # =============================================================================

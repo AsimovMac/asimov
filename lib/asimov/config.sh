@@ -7,6 +7,13 @@
 # Unrecognised sections and keys are ignored here and reported by `asimov doctor`,
 # so a typo is visible without breaking a run.
 
+# True when the value $1 is a "directory sentinel" pair: exactly two words.
+is_sentinel_pair() {
+    local -a words=()
+    read -ra words <<< "$1"
+    [[ ${#words[@]} -eq 2 ]]
+}
+
 # Populate ASIMOV_CONFIG_* from the config file. A missing file is not an error.
 load_config() {
     ASIMOV_CONFIG_FIXED_DIRS_ENABLED=false
@@ -38,6 +45,17 @@ load_config() {
             key="${BASH_REMATCH[1]}"
             value="${BASH_REMATCH[2]}"
             value="${value%"${value##*[![:space:]]}"}"
+
+            case "${section}:${key}" in
+                sentinels:extra|sentinels:disabled)
+                    if ! is_sentinel_pair "$value"; then
+                        # doctor reports it as a problem of its own.
+                        [[ -n "$ASIMOV_QUIET" || "$ASIMOV_COMMAND" == doctor ]] || \
+                            msg_warn "asimov: [sentinels] ${key} needs a directory and a sentinel, skipping: '${value}'"
+                        continue
+                    fi
+                    ;;
+            esac
 
             case "${section}:${key}" in
                 app_caches:enabled)

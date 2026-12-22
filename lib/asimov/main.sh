@@ -221,9 +221,13 @@ asimov_main() {
     fi
 
     case "$ASIMOV_COMMAND" in
-        prune)  cmd_prune;  exit 0 ;;
-        doctor) cmd_doctor; exit $? ;;
-        spotlight) cmd_spotlight; exit $? ;;
-        scan)   cmd_scan;   exit 0 ;;
+        prune)  cmd_prune ;;
+        doctor) cmd_doctor ;;
+        spotlight) cmd_spotlight ;;
+        scan)   cmd_scan ;;
     esac
+
+    # Read by the EXIT trap in init_temp_files.
+    # shellcheck disable=SC2034
+    ASIMOV_FINISHED=1
 }
