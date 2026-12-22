@@ -57,7 +57,7 @@ append_state() {
     return 0
 }
 
-# Create the cache directory, chown to console user when running as root.
+# Create the cache directory, chown to the target user when running as root.
 ensure_cache_dir() {
     if [[ ! -d "$ASIMOV_CACHE_DIR" ]]; then
         mkdir -p "$ASIMOV_CACHE_DIR" 2>/dev/null || {
@@ -66,17 +66,17 @@ ensure_cache_dir() {
         }
     fi
     if [[ "${EUID:-$(id -u)}" -eq 0 ]]; then
-        local console_user
-        console_user="$(stat -f '%Su' /dev/console 2>/dev/null || echo '')"
-        if [[ -n "$console_user" && "$console_user" != "root" ]]; then
+        local target_user
+        target_user="$(asimov_target_user)"
+        if [[ -n "$target_user" && "$target_user" != "root" ]]; then
             # Create the state files *before* the chown. Appending to an existing
             # file never changes its owner, so every write later in this root run
-            # lands in a file the console user can still read next time. Chowning
+            # lands in a file the target user can still read next time. Chowning
             # only the directory (as this did before) left root-owned files behind
             # that broke the following user run outright — issue #122.
             touch "$ASIMOV_EXCLUDED_STATE" "$ASIMOV_FAILED_STATE" \
-                  "$ASIMOV_MDFIND_SEEN" "$ASIMOV_PATH_CACHE" 2>/dev/null || true
-            chown -R "$console_user" "$ASIMOV_CACHE_DIR" 2>/dev/null || true
+                  "$ASIMOV_MDFIND_SEEN" "$ASIMOV_PATH_CACHE" "$ASIMOV_SPOTLIGHT_STATE" 2>/dev/null || true
+            chown -R "$target_user" "$ASIMOV_CACHE_DIR" 2>/dev/null || true
         fi
     fi
     return 0
@@ -169,10 +169,10 @@ finalize_path_cache() {
     fi
 
     if [[ "${EUID:-$(id -u)}" -eq 0 ]]; then
-        local console_user
-        console_user="$(stat -f '%Su' /dev/console 2>/dev/null || echo '')"
-        if [[ -n "$console_user" && "$console_user" != "root" ]]; then
-            chown "$console_user" "$ASIMOV_PATH_CACHE" 2>/dev/null || true
+        local target_user
+        target_user="$(asimov_target_user)"
+        if [[ -n "$target_user" && "$target_user" != "root" ]]; then
+            chown "$target_user" "$ASIMOV_PATH_CACHE" 2>/dev/null || true
         fi
     fi
 }

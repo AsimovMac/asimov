@@ -18,6 +18,7 @@ readonly TEST_FILES=(
     tests/data.bats
     tests/format.bats
     tests/plist.bats
+    tests/spotlight.bats
 )
 
 # asimov's shebang is #!/usr/bin/env bash, so in real use its interpreter is

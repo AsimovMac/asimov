@@ -8,6 +8,12 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 
 ### Added
 
+- `asimov spotlight`: exclude the cached dependency directories from Spotlight indexing by
+  updating the Privacy list. Needs `sudo` and is never run by the schedule. `--dry-run`
+  previews without root; `--remove` undoes only what Asimov added. The plist is backed up
+  before each write, and `mds` restarts only when the list changed. Thanks @nickv2002
+  ([#70](https://github.com/AsimovMac/asimov/issues/70),
+  [#120](https://github.com/AsimovMac/asimov/pull/120)).
 - `[scan] dirs` config key: an exhaustive list of scan roots, unlike `[scan] extra` which
   adds to home. Home is scanned only if you list it yourself, so you can scan just
   `~/Code` instead of all of home
