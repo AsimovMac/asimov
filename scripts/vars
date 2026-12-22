@@ -1,7 +1,6 @@
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
-NAME="${NAME:-asimov}"
 PREFIX="${PREFIX:-/usr/local}"
-BIN="${PREFIX}/bin/${NAME}"
+BIN="${PREFIX}/bin/asimov"
 
 # Asimov is a launcher plus a library and a set of data files. The launcher finds
 # the other two by walking up from its own physical path, so all three have to land
@@ -11,3 +10,13 @@ SHARE="${PREFIX}/share/asimov"
 
 PLIST="com.stevegrunwell.asimov.plist"
 PLIST_FILE="${HOME}/Library/LaunchAgents/${PLIST}"
+
+# True if the schedule runs an asimov from another prefix. All installs share one label.
+other_schedule() {
+  if [[ -f "${PLIST_FILE}" ]]; then
+    ! grep -Fq "<string>${BIN}</string>" "${PLIST_FILE}"
+  else
+    # Older default installs loaded the schedule from the clone, without this file.
+    [[ "${PREFIX}" != "/usr/local" ]] && launchctl list | grep -q "${PLIST%.plist}"
+  fi
+}

@@ -10,17 +10,13 @@ set -Eeu -o pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-readonly TEST_FILES=(
-    tests/sentinels.bats
-    tests/behavior.bats
-    tests/cache.bats
-    tests/doctor.bats
-    tests/data.bats
-    tests/format.bats
-    tests/install.bats
-    tests/plist.bats
-    tests/spotlight.bats
-)
+# Bash 3.2 ignores a failing [[ ]] that is not the last line of a test, so broken
+# tests would pass. BASH_BIN pins only asimov; Bats takes the first bash on PATH.
+# shellcheck disable=SC2016 # expanded by the bash under test
+if [[ "$(bash -c 'echo "${BASH_VERSINFO[0]}"')" -lt 4 ]]; then
+    echo "test.sh: Bats would run under bash 3, which hides failing tests. Run: brew install bash" >&2
+    exit 1
+fi
 
 # asimov's shebang is #!/usr/bin/env bash, so in real use its interpreter is
 # whichever bash comes first on PATH: 3.2 on a stock Mac, 5.x on most development
@@ -46,4 +42,4 @@ if [[ -n "${BATS_JOBS:-}" ]]; then
     fi
 fi
 
-exec bats ${bats_flags[@]+"${bats_flags[@]}"} "${TEST_FILES[@]}"
+exec bats ${bats_flags[@]+"${bats_flags[@]}"} tests/*.bats

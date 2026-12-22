@@ -15,9 +15,8 @@ printf '\n\033[0;36mRemoving command %s\033[0m\n' "${BIN}"
 [[ -d ${LIBEXEC} ]] && rm -rf "${LIBEXEC}"
 [[ -d ${SHARE} ]] && rm -rf "${SHARE}"
 
-# A NAME= test install never had a schedule, so leave the real one alone.
-if [[ "${NAME}" != "asimov" ]]; then
-  printf '\n\033[0;32m%s has been uninstalled.\033[0m\n' "${NAME}"
+if other_schedule; then
+  printf '\n\033[0;32m%s has been uninstalled.\033[0m The schedule runs another asimov and stays.\n' "${BIN}"
   exit 0
 fi
 

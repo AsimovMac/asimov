@@ -21,8 +21,10 @@ cp -a "${DIR}/bin/asimov" "${BIN}"
 cp -a "${DIR}/lib/asimov/." "${LIBEXEC}/"
 cp -a "${DIR}/data/." "${SHARE}/"
 
-if [[ "${NAME}" != "asimov" ]]; then
-  printf '\n\033[0;32mInstalled as %s (skipping launchd — plist targets the default name).\033[0m\n' "${BIN}"
+# The default prefix takes the schedule over; any other prefix leaves an existing one alone.
+if [[ "${PREFIX}" != "/usr/local" ]] && other_schedule; then
+  printf '\n\033[0;32mInstalled %s.\033[0m\n' "${BIN}"
+  printf 'NOT scheduled: the existing schedule runs another asimov. Uninstall that one first to schedule this one.\n'
   exit 0
 fi
 

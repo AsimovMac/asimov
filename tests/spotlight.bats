@@ -142,7 +142,7 @@ load_spotlight_functions() {
 /Users/x/New/vendor" "$state"
   [[ "$SPOTLIGHT_ADDED" -eq 1 ]]
   [[ "$(plutil -extract Exclusions raw -o - "$plist")" -eq 2 ]]
-  ! grep -Fxq "/Users/x/Existing/node_modules" "$state"
+  if grep -Fxq "/Users/x/Existing/node_modules" "$state"; then return 1; fi
   grep -Fxq "/Users/x/New/vendor" "$state"
 }
 
