@@ -308,7 +308,7 @@ doctor_check_config() {
         if [[ "$line" =~ ^\[([a-z_]+)\]$ ]]; then
             section="${BASH_REMATCH[1]}"
             case "$section" in
-                cache|fixed_dirs|scan|sentinels|skip_paths) ;;
+                app_caches|cache|fixed_dirs|scan|sentinels|skip_paths) ;;
                 *)
                     problems=$((problems + 1))
                     doctor_problem "unknown section [${section}] in ${ASIMOV_CONFIG_FILE}"
@@ -321,10 +321,10 @@ doctor_check_config() {
             key="${BASH_REMATCH[1]}"
             value="${BASH_REMATCH[2]}"
             case "${section}:${key}" in
-                cache:read)
+                app_caches:enabled|cache:read)
                     if [[ "$value" != "true" && "$value" != "false" ]]; then
                         problems=$((problems + 1))
-                        doctor_problem "[cache] read must be true or false, not '${value}', in ${ASIMOV_CONFIG_FILE}"
+                        doctor_problem "[${section}] ${key} must be true or false, not '${value}', in ${ASIMOV_CONFIG_FILE}"
                     fi
                     ;;
                 fixed_dirs:enabled|fixed_dirs:extra|scan:extra|scan:dirs|\
@@ -332,7 +332,7 @@ doctor_check_config() {
                 *)
                     # A key under an already-reported section is the same fault.
                     case "$section" in
-                        cache|fixed_dirs|scan|sentinels|skip_paths)
+                        app_caches|cache|fixed_dirs|scan|sentinels|skip_paths)
                             problems=$((problems + 1))
                             doctor_problem "unknown key '${key}' under [${section}] in ${ASIMOV_CONFIG_FILE}"
                             ;;
@@ -352,7 +352,7 @@ doctor_check_data() {
     doctor_heading 'Data'
 
     local file name missing=0
-    for name in sentinels fixed-dirs skip-paths; do
+    for name in sentinels fixed-dirs app-caches skip-paths; do
         file="${ASIMOV_DATA}/${name}.tsv"
         if [[ ! -r "$file" ]]; then
             missing=$((missing + 1))
@@ -368,7 +368,7 @@ doctor_check_data() {
     # Safe to load now that every file is present: doctor is the one command that
     # must survive a broken install, so it checks before loading rather than after.
     load_data
-    doctor_ok "${#ASIMOV_SENTINEL_DIR[@]} sentinels, ${#ASIMOV_FIXED_DIRS[@]} fixed directories (${ASIMOV_DATA})"
+    doctor_ok "${#ASIMOV_SENTINEL_DIR[@]} sentinels, ${#ASIMOV_FIXED_DIRS[@]} fixed directories, ${#ASIMOV_APP_CACHE_DIRS[@]} app caches (${ASIMOV_DATA})"
     return 0
 }
 

@@ -372,6 +372,26 @@ read = no"
   [[ "$status" -eq 1 ]]
   [[ "$output" == *"read must be true or false"* ]]
 }
+@test "doctor accepts [app_caches] enabled" {
+  write_config "[app_caches]
+enabled = true"
+
+  run_asimov doctor
+
+  [[ "$status" -eq 0 ]]
+  [[ "$output" == *"looks valid"* ]]
+}
+
+@test "doctor flags an [app_caches] enabled value that is not true or false" {
+  write_config "[app_caches]
+enabled = yes"
+
+  run_asimov doctor
+
+  [[ "$status" -eq 1 ]]
+  [[ "$output" == *"[app_caches] enabled must be true or false"* ]]
+}
+
 
 @test "doctor flags an unknown key under [skip_paths]" {
   write_config "[skip_paths]

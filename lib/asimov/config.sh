@@ -10,6 +10,7 @@
 # Populate ASIMOV_CONFIG_* from the config file. A missing file is not an error.
 load_config() {
     ASIMOV_CONFIG_FIXED_DIRS_ENABLED=false
+    ASIMOV_CONFIG_APP_CACHES_ENABLED=false
     ASIMOV_CONFIG_CACHE_READ=true
     ASIMOV_CONFIG_EXTRA_FIXED_DIRS=()
     ASIMOV_CONFIG_EXTRA_SENTINELS=()
@@ -38,6 +39,9 @@ load_config() {
             value="${value%"${value##*[![:space:]]}"}"
 
             case "${section}:${key}" in
+                app_caches:enabled)
+                    ASIMOV_CONFIG_APP_CACHES_ENABLED="$value"
+                    ;;
                 cache:read)
                     ASIMOV_CONFIG_CACHE_READ="$value"
                     ;;

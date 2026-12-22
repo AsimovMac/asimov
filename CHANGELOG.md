@@ -17,6 +17,19 @@ This project adheres to [Semantic Versioning](http://semver.org/).
   new projects, such as dot-named directories
   ([#147](https://github.com/AsimovMac/asimov/issues/147)).
 - `asimov doctor` reports a `[cache] read` value other than `true` or `false`.
+- `[fixed_dirs] extra` accepts globs (`*`, `?`, `[...]`), so one line covers every
+  browser profile: `~/Library/Application Support/Google/Chrome/*/Service Worker/CacheStorage`
+  ([#146](https://github.com/AsimovMac/asimov/issues/146)).
+- `[app_caches] enabled = true` config key: exclude the caches that Electron apps,
+  Chromium browsers and Spotify keep in `~/Library/Application Support`, such as HTTP,
+  GPU and service-worker caches. Off by default. The list lives in `data/app-caches.tsv`
+  ([#109](https://github.com/AsimovMac/asimov/pull/109),
+  [#110](https://github.com/AsimovMac/asimov/pull/110),
+  [#146](https://github.com/AsimovMac/asimov/issues/146)).
+- `asimov prune` lists app-cache folders that are still excluded once `[app_caches]` is
+  off, with the `tmutil removeexclusion` command for each.
+- `asimov doctor` accepts the `[app_caches]` section and reports an `enabled` value other
+  than `true` or `false`.
 
 ### Changed
 
@@ -25,6 +38,8 @@ This project adheres to [Semantic Versioning](http://semver.org/).
   home with 200 projects.
 - Errors and warnings now start with a marker (red `✗`, yellow `⚠`), and their colours follow
   whether stderr is a terminal, not stdout. The message text is unchanged.
+- **Upgrade note:** a `[fixed_dirs] extra` path with `*`, `?` or `[` that does not exist as
+  written is now read as a pattern. A path that exists exactly as written is used as is.
 
 ### Fixed
 

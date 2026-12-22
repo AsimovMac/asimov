@@ -74,13 +74,15 @@ exclude_paths_from_stdin() {
 
     # Layer 2: Filter descendants of enabled built-in fixed dirs and configured
     # extra fixed dirs — they'll be excluded unconditionally later, so calling
-    # tmutil on them individually is wasted (~11s each).
+    # tmutil on them individually is wasted (~11s each). The extra dirs are the
+    # resolved list from cmd_scan: a prefix compare against an unexpanded glob
+    # would never match.
     local -a effective_fixed_dirs=()
     if [[ "$ASIMOV_CONFIG_FIXED_DIRS_ENABLED" == "true" ]]; then
         effective_fixed_dirs=("${ASIMOV_FIXED_DIRS[@]}")
     fi
     local configured_fixed_dir
-    for configured_fixed_dir in ${ASIMOV_CONFIG_EXTRA_FIXED_DIRS[@]+"${ASIMOV_CONFIG_EXTRA_FIXED_DIRS[@]}"}; do
+    for configured_fixed_dir in ${ASIMOV_RESOLVED_EXTRA_FIXED_DIRS[@]+"${ASIMOV_RESOLVED_EXTRA_FIXED_DIRS[@]}"}; do
         effective_fixed_dirs+=("$configured_fixed_dir")
     done
 
@@ -182,8 +184,45 @@ exclude_paths_from_stdin() {
     fi
 }
 
-# Feed a list of directories that exist to exclude_paths_from_stdin, under a
-# heading. Used for the two fixed-directory passes at the end of a scan.
+# Print the directories one fixed-dir entry stands for, one per line.
+#
+# An entry that exists exactly as written is used as is and never globbed, so a
+# path that happens to contain `[` keeps working. Only otherwise is an entry with
+# *, ? or [ read as a glob. A glob does not cross a slash.
+#
+# IFS is cleared for the expansion so a match containing a space ("Application
+# Support") is not split. bash 3.2 joins the elements of an unquoted array
+# expansion while IFS is empty, so IFS is restored before the matches are read.
+expand_fixed_dir() {
+    local pattern="$1"
+
+    if [[ -e "$pattern" ]]; then
+        [[ -d "$pattern" ]] && printf '%s\n' "$pattern"
+        return 0
+    fi
+    [[ "$pattern" == *[*?[]* ]] || return 0
+
+    local nullglob_was_set=false saved_ifs="$IFS" match
+    local -a matches=()
+    shopt -q nullglob && nullglob_was_set=true
+    shopt -s nullglob
+    IFS=''
+    # shellcheck disable=SC2206  # deliberate: globbing with splitting disabled
+    matches=($pattern)
+    IFS="$saved_ifs"
+    [[ "$nullglob_was_set" == false ]] && shopt -u nullglob
+
+    for match in ${matches[@]+"${matches[@]}"}; do
+        [[ -d "$match" ]] && printf '%s\n' "$match"
+    done
+    return 0
+}
+
+# Feed the directories a list of fixed-dir entries stands for to
+# exclude_paths_from_stdin, under a heading. Used for the fixed-directory passes
+# at the end of a scan. Globs at several depths can match a directory and
+# something inside it, so nested paths are dropped first: an exclusion is
+# recursive, and each redundant tmutil call costs ~11s.
 exclude_existing_dirs() {
     local heading="$1"
     shift
@@ -192,10 +231,8 @@ exclude_existing_dirs() {
     [[ -z "$ASIMOV_QUIET" ]] && printf '\n%s%s%s\n' \
         "$ASIMOV_COLOR_INFO" "$heading" "$ASIMOV_COLOR_RESET"
 
-    local dir
-    for dir in "$@"; do
-        if [[ -d "$dir" ]]; then
-            echo "$dir"
-        fi
-    done | exclude_paths_from_stdin
+    local entry
+    for entry in "$@"; do
+        expand_fixed_dir "$entry"
+    done | sort -u | dedup_nested_paths | exclude_paths_from_stdin
 }
