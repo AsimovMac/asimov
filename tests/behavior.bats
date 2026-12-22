@@ -459,6 +459,17 @@ extra = .custom-deps custom.config"
   assert_excluded "${HOME}/Code/My-Project/.custom-deps"
 }
 
+@test "config: extra glob sentinel matches a sibling inside a dot-directory" {
+  write_config "[sentinels]
+extra = worktrees settings*.json"
+  create_project "Code/Repo/.claude" "settings.local.json" "worktrees"
+  mkdir -p "${HOME}/Code/Other/worktrees"
+
+  run_asimov
+  assert_excluded "${HOME}/Code/Repo/.claude/worktrees"
+  refute_excluded "${HOME}/Code/Other/worktrees"
+}
+
 @test "config: disabled sentinel pair is skipped" {
   create_project "Code/My-Project" "package.json" "node_modules"
   write_config "[sentinels]

@@ -297,6 +297,24 @@ Want to turn a built-in off? List its exact pair under `disabled`:
 disabled = vendor Gemfile        # stop excluding Ruby's vendor/ directories
 ```
 
+### AI agent worktrees
+
+Coding agents such as Claude Code, Cursor, Codex and Conductor create git worktrees, and every worktree is another full checkout in your backups. To leave them out:
+
+```ini
+[sentinels]
+extra = worktrees settings*.json          # <repo>/.claude/worktrees (Claude Code)
+
+[fixed_dirs]
+extra = ~/.cursor/worktrees
+extra = ~/.codex/worktrees
+extra = ~/conductor/workspaces
+```
+
+**Warning:** a worktree can hold uncommitted and untracked work, and excluding it leaves that work with no backup. Committed work is safe in the main repository's `.git`. That is why this is not a default.
+
+A cached run finds new folders through Spotlight, which does not return those under hidden ones such as `.claude`: run `asimov --full-scan` when a repository gets its first `.claude/worktrees`.
+
 ### Global caches (opt-in)
 
 Global tool caches in your home directory (`~/.cache`, `~/.gradle/caches`, …) are left alone by default. Opt in, and add paths of your own:
