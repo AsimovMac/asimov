@@ -40,6 +40,7 @@ test-system-bash: ## Run Bats tests under the macOS system bash (3.2), as shippe
 lint: ## Run Shellcheck on all shell scripts
 	@shellcheck -x --source-path=. bin/asimov
 	@shellcheck scripts/install.sh scripts/install-remote.sh scripts/uninstall.sh scripts/prep-release.sh scripts/test.sh tests/test_helper.bash tests/bin/run-tests.sh tests/bin/tmutil tests/bin/mdfind tests/bin/launchctl
+	@shellcheck -S warning tests/*.bats
 
 check: test lint ## Run tests and linting
 

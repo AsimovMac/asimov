@@ -722,10 +722,11 @@ extra = .custom-deps *.x'; touch ${pwned}; '"
 }
 
 @test "version option prints version and exits 0" {
-  expected_version="$(grep '^readonly ASIMOV_VERSION=' "${BATS_TEST_DIRNAME}/../asimov" | cut -d"'" -f2)"
+  expected_version="$(grep '^readonly ASIMOV_VERSION=' "${BATS_TEST_DIRNAME}/../bin/asimov" | cut -d"'" -f2)"
+  [[ -n "$expected_version" ]] || return 1
   run_asimov --version
-  [[ "$status" -eq 0 ]]
-  [[ "$output" == *"$expected_version"* ]]
+  [[ "$status" -eq 0 ]] || return 1
+  [[ "$output" == "$expected_version" ]]
 }
 
 @test "unknown option exits 1 and prints error" {

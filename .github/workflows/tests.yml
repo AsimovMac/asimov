@@ -49,9 +49,8 @@ jobs:
         run: |
           brew list bats-core >/dev/null 2>&1 || brew install bats-core
           brew list parallel  >/dev/null 2>&1 || brew install parallel
-          if [ "${{ matrix.bash }}" = "homebrew" ]; then
-            brew list bash >/dev/null 2>&1 || brew install bash
-          fi
+          # Both cells: Bats itself needs bash 4+, or failing assertions are ignored.
+          brew list bash      >/dev/null 2>&1 || brew install bash
           # Stop GNU parallel asking to be cited, which it does on stderr on
           # first use and which has no non-interactive answer.
           mkdir -p "${HOME}/.parallel" && touch "${HOME}/.parallel/will-cite"

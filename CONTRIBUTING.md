@@ -9,7 +9,7 @@ Thanks for your interest in contributing! Asimov is a small, focused project and
 ```sh
 git clone https://github.com/AsimovMac/asimov.git
 cd asimov
-brew install bats-core shellcheck
+brew install bash bats-core shellcheck
 ```
 
 Verify everything works:
@@ -44,6 +44,8 @@ They disagree on array and IFS semantics, so a change can pass locally and fail 
 ```sh
 make test-system-bash        # or: make test BASH_BIN=/bin/bash
 ```
+
+Bats itself always needs a newer bash (`brew install bash`): under 3.2 a failing `[[ ]]` that is not the last line of a test is ignored. `make test` stops if it finds only 3.2.
 
 CI runs the full matrix (both macOS versions × both bash versions) on every PR, so it will catch this either way, but the local target is faster than a round trip.
 
