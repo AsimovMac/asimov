@@ -726,3 +726,48 @@ require_non_root() {
 
   [[ "$status" -eq 0 ]]
 }
+
+# =============================================================================
+# Marker files on a cached run
+# =============================================================================
+
+@test "cached run excludes marked folders that Spotlight reports" {
+  write_path_cache
+  ASIMOV_TEST_MDFIND_SENTINEL_RESULTS="${TEST_TEMP_DIR}/.mdfind_sentinel_results"
+  export ASIMOV_TEST_MDFIND_SENTINEL_RESULTS
+  mkdir -p "${HOME}/Code/cache/sub" "${HOME}/Code/wrong" "${HOME}/exports" "${HOME}/Library/cache"
+  local tag="Signature: 8a477f597d28d172789f06886806bc55"
+  echo "$tag" | tee "${HOME}/CACHEDIR.TAG" "${HOME}/Code/cache/CACHEDIR.TAG" \
+    "${HOME}/Code/cache/sub/CACHEDIR.TAG" "${HOME}/Library/cache/CACHEDIR.TAG" >/dev/null
+  echo "wrong" > "${HOME}/Code/wrong/CACHEDIR.TAG"
+  : > "${HOME}/exports/.nobackup"
+  find "$HOME" \( -name CACHEDIR.TAG -o -name .nobackup \) > "$ASIMOV_TEST_MDFIND_SENTINEL_RESULTS"
+
+  run_asimov
+  [[ "$status" -eq 0 ]] || return 1
+  [[ "$output" == *"Using cached paths"* ]] || return 1
+  assert_excluded "${HOME}/Code/cache" || return 1
+  assert_excluded "${HOME}/exports" || return 1
+  [[ "$(count_exclusions)" -eq 2 ]] || return 1
+  assert_cached "${HOME}/Code/cache" || return 1
+  refute_cached "$HOME" || return 1
+
+  # A tag that was invalid is read again on the next run.
+  echo "$tag" > "${HOME}/Code/wrong/CACHEDIR.TAG"
+  run_asimov
+  assert_excluded "${HOME}/Code/wrong"
+}
+
+@test "cached run ignores marker files when [markers] is off" {
+  write_config "[markers]
+enabled = false"
+  write_path_cache
+  ASIMOV_TEST_MDFIND_SENTINEL_RESULTS="${TEST_TEMP_DIR}/.mdfind_sentinel_results"
+  export ASIMOV_TEST_MDFIND_SENTINEL_RESULTS
+  mkdir -p "${HOME}/exports"
+  : > "${HOME}/exports/.nobackup"
+  echo "${HOME}/exports/.nobackup" > "$ASIMOV_TEST_MDFIND_SENTINEL_RESULTS"
+  run_asimov
+  [[ "$status" -eq 0 ]] || return 1
+  [[ "$(count_exclusions)" -eq 0 ]]
+}

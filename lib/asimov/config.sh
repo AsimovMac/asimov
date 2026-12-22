@@ -12,6 +12,7 @@ load_config() {
     ASIMOV_CONFIG_FIXED_DIRS_ENABLED=false
     ASIMOV_CONFIG_APP_CACHES_ENABLED=false
     ASIMOV_CONFIG_CACHE_READ=true
+    ASIMOV_CONFIG_MARKERS_ENABLED=true
     ASIMOV_CONFIG_EXTRA_FIXED_DIRS=()
     ASIMOV_CONFIG_EXTRA_SENTINELS=()
     ASIMOV_CONFIG_DISABLED_SENTINELS=()
@@ -51,6 +52,9 @@ load_config() {
                 fixed_dirs:extra)
                     value="${value/#\~/$HOME}"
                     ASIMOV_CONFIG_EXTRA_FIXED_DIRS+=("$value")
+                    ;;
+                markers:enabled)
+                    ASIMOV_CONFIG_MARKERS_ENABLED="$value"
                     ;;
                 scan:extra)
                     value="${value/#\~/$HOME}"

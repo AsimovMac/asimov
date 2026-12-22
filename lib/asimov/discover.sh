@@ -36,6 +36,13 @@ discover_new_paths_via_mdfind() {
         name_clauses="${name_clauses}kMDItemFSName == \"${dir_name}\""
     done
     local query="kMDItemContentType == \"public.folder\" && (${name_clauses})"
+    build_find_marker_params
+    if [[ ${#find_parameters_marker[@]} -gt 0 ]]; then
+        query="(${query})"
+        for dir_name in "${ASIMOV_MARKER_NAMES[@]}"; do
+            query="kMDItemFSName == \"${dir_name}\" || ${query}"
+        done
+    fi
 
     # Run mdfind, write results to temp file (avoids slow printf on 15K-line strings).
     verbose_timing "Running Spotlight query for ${#dir_names[@]} directory names…"
@@ -112,9 +119,8 @@ discover_new_paths_via_mdfind() {
     verbose_timing "After cache filter: ${filtered_count} new candidates to check (skipped $((uncached_count - filtered_count)) seen)"
 
     local candidate mdfind_checked=0 mdfind_matched=0
+    local -a markers=()
     while IFS= read -r candidate; do
-        [[ -d "$candidate" ]] || continue
-
         # Skip paths under ASIMOV_SKIP_PATHS
         local skip=false
         local skip_dir
@@ -125,6 +131,11 @@ discover_new_paths_via_mdfind() {
             fi
         done
         [[ "$skip" == true ]] && continue
+
+        case "${candidate##*/}" in
+            CACHEDIR.TAG|.nobackup) [[ -f "$candidate" ]] && markers+=("$candidate"); continue ;;
+        esac
+        [[ -d "$candidate" ]] || continue
 
         # Bash builtins instead of dirname/basename subprocesses
         local parent_dir="${candidate%/*}"
@@ -165,13 +176,19 @@ discover_new_paths_via_mdfind() {
         fi
     done < "$uncached_file"
 
+    # Check the marker files with the same find clause as a full scan.
+    if [[ ${#markers[@]} -gt 0 ]]; then
+        find "${markers[@]}" \( -false ${find_parameters_marker[@]+"${find_parameters_marker[@]}"} \) || true
+    fi
+
     # Persist all checked candidates so they're skipped on the next cached run.
     # Prevents re-checking 1000+ no-sentinel candidates every time.
     # No-op for dry-run/no-cache (no persistent state should be written).
     if [[ -z "$ASIMOV_DRY_RUN" && -z "$ASIMOV_NO_WRITE_CACHE" ]]; then
         ensure_cache_dir
         if cache_writable "$ASIMOV_MDFIND_SEEN"; then
-            cat "$uncached_file" >> "$ASIMOV_MDFIND_SEEN"
+            # Markers are left out: a file whose content can change must be read again.
+            grep -Ev '/(CACHEDIR\.TAG|\.nobackup)$' "$uncached_file" >> "$ASIMOV_MDFIND_SEEN" || true
         fi
     fi
     rm -f "$uncached_file"

@@ -168,7 +168,9 @@ scan_full() {
 
     # Stream find output: tee writes to cache incrementally, pipe feeds exclusion.
     # On interrupt, tee has already appended every path find emitted, so the
-    # next run can use the partial cache.
+    # next run can use the partial cache. find cannot prune a folder once it has
+    # reached the marker file inside it, so nested matches are dropped here, before
+    # each one costs a slow tmutil call.
     verbose_timing "Starting find traversal of ${ASIMOV_SCAN_DIRS[*]}…"
     # The tee'd branch is only safe when the cache is actually writable: a failing
     # tee takes the whole pipeline down under pipefail. Fall back to the plain
@@ -177,13 +179,13 @@ scan_full() {
         && { ensure_cache_dir; cache_writable "$ASIMOV_PATH_CACHE"; }; then
         init_path_cache
         { find "${ASIMOV_SCAN_DIRS[@]}" \( "${find_parameters_skip[@]}" \) \( -false "${find_parameters_vendor[@]}" \) \
-            || true; } | tee -a "$ASIMOV_PATH_CACHE" | exclude_paths_from_stdin
+            || true; } | tee -a "$ASIMOV_PATH_CACHE" | sort -u | dedup_nested_paths | exclude_paths_from_stdin
         verbose_timing "Find + exclude complete"
         finalize_path_cache
         verbose_timing "Cache finalized"
     else
         { find "${ASIMOV_SCAN_DIRS[@]}" \( "${find_parameters_skip[@]}" \) \( -false "${find_parameters_vendor[@]}" \) \
-            || true; } | exclude_paths_from_stdin
+            || true; } | sort -u | dedup_nested_paths | exclude_paths_from_stdin
         verbose_timing "Find + exclude complete"
     fi
 }

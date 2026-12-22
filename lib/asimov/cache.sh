@@ -122,16 +122,17 @@ append_path_to_cache() {
 # Expects sorted input. Outputs only outermost (non-nested) paths.
 # Example: /a/node_modules and /a/node_modules/foo/node_modules → keeps only /a/node_modules
 # (Time Machine exclusions are recursive, so the descendant is already covered.)
+# Every ancestor is looked up, not only the last path kept: `/a-b` sorts between
+# `/a` and `/a/x`.
 dedup_nested_paths() {
-    local last_kept="" path
-    while IFS= read -r path; do
-        [[ -z "$path" ]] && continue
-        if [[ -n "$last_kept" && "$path" == "${last_kept}/"* ]]; then
-            continue
-        fi
-        printf '%s\n' "$path"
-        last_kept="$path"
-    done
+    awk '
+        $0 == "" { next }
+        {
+            parent = $0
+            while (sub(/\/[^\/]*$/, "", parent)) if (parent in kept) next
+            kept[$0]
+            print
+        }'
 }
 
 # Sort, deduplicate, and prune stale entries from the cache file.

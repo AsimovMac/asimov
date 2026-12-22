@@ -127,9 +127,53 @@ append_find_vendor_clause() {
     \) )
 }
 
+# Files that mark the folder they are in as not worth a backup.
+ASIMOV_MARKER_NAMES=(CACHEDIR.TAG .nobackup)
+
+# Build the find clause that prints the folder around each marker file. Result is
+# stored in global find_parameters_marker, empty when [markers] is off.
+#
+# Files are matched by name first and handed to one `sh` in batches (`{} +`), so a
+# scan starts no process per folder. A CACHEDIR.TAG counts only with the signature
+# from https://bford.info/cachedir/. A marker directly in the home folder or in a
+# scan root is ignored: it would exclude everything.
+build_find_marker_params() {
+    find_parameters_marker=()
+    [[ "$ASIMOV_CONFIG_MARKERS_ENABLED" == "false" ]] && return 0
+
+    local name root
+    local -a names=() not_in_root=()
+    for name in "${ASIMOV_MARKER_NAMES[@]}"; do
+        names+=( -or -name "$name" )
+        for root in "$ASIMOV_ROOT" "${ASIMOV_SCAN_DIRS[@]}"; do
+            [[ -f "${root}/${name}" ]] && not_in_root+=( -not -samefile "${root}/${name}" )
+        done
+    done
+
+    # shellcheck disable=SC2016
+    find_parameters_marker=( -or \( \
+        \( -false "${names[@]}" \) \
+        -type f \
+        ${not_in_root[@]+"${not_in_root[@]}"} \
+        -exec sh -c '
+            for f; do
+                case $f in
+                    */CACHEDIR.TAG)
+                        line=
+                        IFS= read -r line 2>/dev/null < "$f"
+                        case $line in
+                            "Signature: 8a477f597d28d172789f06886806bc55"*) ;;
+                            *) continue ;;
+                        esac ;;
+                esac
+                printf "%s\n" "${f%/*}"
+            done' _ {} + \
+    \) )
+}
+
 # Build find parameters for every active directory/sentinel pair, one clause per
-# distinct directory name (first-seen order). Result is stored in global
-# find_parameters_vendor.
+# distinct directory name (first-seen order), plus the marker files. Result is
+# stored in global find_parameters_vendor.
 build_find_vendor_params() {
     find_parameters_vendor=()
     local -a names=() sentinels=()
@@ -151,4 +195,7 @@ build_find_vendor_params() {
         read -ra group <<< "${sentinels[$i]}"
         append_find_vendor_clause "${names[$i]}" "${group[@]}"
     done
+
+    build_find_marker_params
+    find_parameters_vendor+=( ${find_parameters_marker[@]+"${find_parameters_marker[@]}"} )
 }

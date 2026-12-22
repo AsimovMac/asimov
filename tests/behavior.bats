@@ -1376,3 +1376,136 @@ enabled = false"
   [[ "$status" -eq 0 ]]
   [[ "$output" != *"App caches still excluded"* ]]
 }
+
+# =============================================================================
+# Marker files (CACHEDIR.TAG and .nobackup, [markers])
+# =============================================================================
+
+# Create a folder with a valid CACHEDIR.TAG in it.
+#
+# Usage: create_tagged_dir <path>
+create_tagged_dir() {
+  mkdir -p "$1"
+  printf 'Signature: 8a477f597d28d172789f06886806bc55\n# comment\n' > "${1}/CACHEDIR.TAG"
+}
+
+@test "excludes a folder with a CACHEDIR.TAG, also hidden or oddly named" {
+  create_tagged_dir "${HOME}/Code/app/.mypy_cache"
+  create_tagged_dir "${HOME}/Code/it's \$(odd) [x]"
+  run_asimov
+  [[ "$status" -eq 0 ]] || return 1
+  assert_excluded "${HOME}/Code/app/.mypy_cache" || return 1
+  assert_excluded "${HOME}/Code/it's \$(odd) [x]" || return 1
+  [[ "$(count_exclusions)" -eq 2 ]]
+}
+
+@test "accepts a CACHEDIR.TAG without a trailing newline" {
+  mkdir -p "${HOME}/Code/cache"
+  printf 'Signature: 8a477f597d28d172789f06886806bc55' > "${HOME}/Code/cache/CACHEDIR.TAG"
+  run_asimov
+  assert_excluded "${HOME}/Code/cache"
+}
+
+@test "ignores a CACHEDIR.TAG with a wrong or missing signature" {
+  mkdir -p "${HOME}/Code/wrong" "${HOME}/Code/empty" "${HOME}/Code/late"
+  echo "Signature: 00000000000000000000000000000000" > "${HOME}/Code/wrong/CACHEDIR.TAG"
+  : > "${HOME}/Code/empty/CACHEDIR.TAG"
+  printf '\nSignature: 8a477f597d28d172789f06886806bc55\n' > "${HOME}/Code/late/CACHEDIR.TAG"
+  run_asimov
+  [[ "$status" -eq 0 ]] || return 1
+  [[ "$(count_exclusions)" -eq 0 ]]
+}
+
+@test "excludes a folder with a .nobackup file, whatever it contains" {
+  mkdir -p "${HOME}/exports"
+  : > "${HOME}/exports/.nobackup"
+  run_asimov
+  [[ "$status" -eq 0 ]] || return 1
+  assert_excluded "${HOME}/exports" || return 1
+  assert_cached "${HOME}/exports"
+}
+
+@test "ignores marker files when [markers] is off" {
+  write_config "[markers]
+enabled = false"
+  create_tagged_dir "${HOME}/Code/cache"
+  mkdir -p "${HOME}/exports"
+  : > "${HOME}/exports/.nobackup"
+  run_asimov
+  [[ "$status" -eq 0 ]] || return 1
+  [[ "$(count_exclusions)" -eq 0 ]]
+}
+
+@test "a marker in the home folder does not exclude home" {
+  export HOME="${TEST_TEMP_DIR}/users/me"
+  mkdir -p "$HOME"
+  : > "${HOME}/.nobackup"
+  create_tagged_dir "$HOME"
+  create_project "Code/app" "package.json" "node_modules"
+  run_asimov
+  [[ "$status" -eq 0 ]] || return 1
+  refute_excluded "$HOME" || return 1
+  refute_cached "$HOME" || return 1
+  assert_excluded "${HOME}/Code/app/node_modules" || return 1
+
+  # A scan that starts above home must not exclude it either.
+  run_asimov --no-cache "${HOME%/*}"
+  refute_excluded "$HOME"
+}
+
+@test "a marker in a scan root does not exclude the root, however it is spelled" {
+  mkdir -p "${HOME}/Work [x]/export"
+  : > "${HOME}/Work [x]/.nobackup"
+  : > "${HOME}/Work [x]/export/.nobackup"
+  run_asimov --no-cache "${HOME}/Work [x]/"
+  [[ "$status" -eq 0 ]] || return 1
+  [[ "$(count_exclusions)" -eq 1 ]] || return 1
+  grep -q 'export$' "$ASIMOV_TEST_EXCLUSIONS"
+}
+
+@test "matches nested in a marked folder cost no tmutil call of their own" {
+  create_tagged_dir "${HOME}/Code/cache"
+  create_tagged_dir "${HOME}/Code/cache/a/b"
+  create_project "Code/cache/app" "package.json" "node_modules"
+  # Sorts between Code/cache and Code/cache/a.
+  create_tagged_dir "${HOME}/Code/cache-2"
+  log_tmutil_calls
+  run_asimov
+  [[ "$status" -eq 0 ]] || return 1
+  assert_excluded "${HOME}/Code/cache" || return 1
+  assert_excluded "${HOME}/Code/cache-2" || return 1
+  [[ "$(tmutil_calls addexclusion | wc -l)" -eq 2 ]]
+}
+
+@test "a marked folder that is already excluded is not excluded again" {
+  create_tagged_dir "${HOME}/Code/cache"
+  run_asimov
+  log_tmutil_calls
+  run_asimov --full-scan
+  [[ "$status" -eq 0 ]] || return 1
+  [[ -z "$(tmutil_calls addexclusion)" ]]
+}
+
+@test "marker files respect skip paths and are not followed through symlinks" {
+  write_config "[skip_paths]
+extra = ~/Music"
+  create_tagged_dir "${HOME}/Library/cache"
+  create_tagged_dir "${HOME}/Music/cache"
+  mkdir -p "${HOME}/Code/linked-marker"
+  ln -s "${HOME}/Library" "${HOME}/Code/link"
+  ln -s "${HOME}/Library/cache/CACHEDIR.TAG" "${HOME}/Code/linked-marker/CACHEDIR.TAG"
+  run_asimov
+  [[ "$status" -eq 0 ]] || return 1
+  [[ "$(count_exclusions)" -eq 0 ]]
+}
+
+@test "--dry-run previews marked folders without excluding them" {
+  create_tagged_dir "${HOME}/Code/cache"
+  mkdir -p "${HOME}/exports"
+  : > "${HOME}/exports/.nobackup"
+  run_asimov --dry-run
+  [[ "$status" -eq 0 ]] || return 1
+  [[ "$output" == *"Would exclude: ${HOME}/Code/cache"* ]] || return 1
+  [[ "$output" == *"Would exclude: ${HOME}/exports"* ]] || return 1
+  [[ "$(count_exclusions)" -eq 0 ]]
+}

@@ -74,6 +74,8 @@ Asimov pairs each dependency directory with a **sentinel** config file. A folder
 
 This means Asimov never touches a folder that just happens to share a common name. Safe to run anywhere in your home directory.
 
+A folder can also ask to be left out itself, with a [marker file](#marker-files) inside it: a `CACHEDIR.TAG` that tools such as mypy, ruff, pytest, uv and Cargo write into their caches, or a `.nobackup` you create.
+
 **Supported ecosystems (30+ patterns)**
 
 
@@ -317,6 +319,26 @@ Want to turn a built-in off? List its exact pair under `disabled`:
 ```ini
 [sentinels]
 disabled = vendor Gemfile        # stop excluding Ruby's vendor/ directories
+```
+
+### Marker files
+
+Asimov excludes any folder that contains one of these files, whatever the folder is called:
+
+- **`CACHEDIR.TAG`**: written by the tool that owns the cache. It counts only when it starts with the signature from the [Cache Directory Tagging Specification](https://bford.info/cachedir/).
+- **`.nobackup`**: created by you, for one-off folders such as exports or VM images. Its content does not matter.
+
+```sh
+touch ~/exports/.nobackup && asimov --full-scan
+```
+
+A cached run finds a new `CACHEDIR.TAG` through Spotlight, but only a full scan finds `.nobackup` files and anything under a hidden folder such as `.mypy_cache`. A marker directly in your home folder or in a scan root is ignored, because it would exclude everything.
+
+To back a folder up again, delete the marker, run `tmutil removeexclusion <folder>`, then `asimov --full-scan`. To ignore marker files altogether:
+
+```ini
+[markers]
+enabled = false                  # on by default
 ```
 
 ### AI agent worktrees

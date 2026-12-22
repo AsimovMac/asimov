@@ -467,3 +467,22 @@ enabled = true"
   [[ "$output" == *"No problems found"* ]]
 }
 
+@test "doctor accepts [markers] enabled" {
+  write_config "[markers]
+enabled = false"
+
+  run_asimov doctor
+
+  [[ "$status" -eq 0 ]] || return 1
+  [[ "$output" == *"looks valid"* ]]
+}
+
+@test "doctor flags a [markers] enabled value that is not true or false" {
+  write_config "[markers]
+enabled = no"
+
+  run_asimov doctor
+
+  [[ "$status" -eq 1 ]] || return 1
+  [[ "$output" == *"[markers] enabled must be true or false"* ]]
+}
