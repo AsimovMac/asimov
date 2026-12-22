@@ -62,16 +62,15 @@ discover_new_paths_via_mdfind() {
     total_mdfind="$(wc -l < "$candidates_file" | tr -d ' ')"
     verbose_timing "Spotlight returned ${total_mdfind} candidates"
 
-    # Descendant filter first: skip candidates nested under cached paths. TM exclusions
-    # are recursive so descendants are already covered. Run this BEFORE the exact-match
-    # filter because it eliminates ~90% of candidates. awk looks up every ancestor of a
-    # candidate; `grep -Fvf` compares every pair and took ~4s on 15K lines.
+    # Skip candidates that are cached, or nested under a cached path: TM exclusions are
+    # recursive, so descendants are already covered. awk looks up the candidate and every
+    # ancestor of it; `grep -Fvf` compares every pair and took ~4s on 15K lines.
     if [[ -n "$cached_paths_file" && -s "$cached_paths_file" ]]; then
         LC_ALL=C awk '
             list == "cached" { cached[$0]; next }
             {
-                parent = $0
-                while (sub(/\/[^\/]*$/, "", parent)) if (parent in cached) next
+                path = $0
+                do if (path in cached) next; while (sub(/\/[^\/]*$/, "", path))
                 print
             }' list=cached "$cached_paths_file" list=candidates "$candidates_file" > "$uncached_file"
     else
@@ -80,46 +79,15 @@ discover_new_paths_via_mdfind() {
     rm -f "$candidates_file"
 
     if [[ ! -s "$uncached_file" ]]; then
-        verbose_timing "All ${total_mdfind} candidates were nested under cached paths"
+        verbose_timing "All ${total_mdfind} candidates are already cached"
         rm -f "$uncached_file"
         return 0
     fi
     local uncached_count
     uncached_count="$(wc -l < "$uncached_file" | tr -d ' ')"
-    verbose_timing "After descendant filter: ${uncached_count} remain (skipped $((total_mdfind - uncached_count)) nested)"
+    verbose_timing "After cache filter: ${uncached_count} candidates to check (skipped $((total_mdfind - uncached_count)) cached)"
 
-    # Exact-match filter: remove candidates already in the path cache or previously
-    # checked by mdfind (no-sentinel directories that would just be rechecked for nothing).
-    # Uses sort+comm for set difference — BSD grep -Fxvf is O(n×m) and takes 35s on 15K
-    # lines; sort+comm is O(n log n) and handles the same in <1s.
-    local combined_filter
-    combined_filter="$(mktemp)"
-    {
-        if [[ -n "$cached_paths_file" && -s "$cached_paths_file" ]]; then cat "$cached_paths_file"; fi
-        if cache_readable "$ASIMOV_MDFIND_SEEN"; then cat "$ASIMOV_MDFIND_SEEN"; fi
-    } > "$combined_filter"
-    if [[ -s "$combined_filter" ]]; then
-        local sorted_candidates sorted_filter filtered_file
-        sorted_candidates="$(mktemp)"
-        sorted_filter="$(mktemp)"
-        filtered_file="$(mktemp)"
-        sort "$uncached_file" > "$sorted_candidates"
-        sort -u "$combined_filter" > "$sorted_filter"
-        comm -23 "$sorted_candidates" "$sorted_filter" > "$filtered_file"
-        rm -f "$sorted_candidates" "$sorted_filter"
-        mv -f "$filtered_file" "$uncached_file"
-    fi
-    rm -f "$combined_filter"
-
-    if [[ ! -s "$uncached_file" ]]; then
-        verbose_timing "All candidates already checked"
-        rm -f "$uncached_file"
-        return 0
-    fi
-    local filtered_count
-    filtered_count="$(wc -l < "$uncached_file" | tr -d ' ')"
-    verbose_timing "After cache filter: ${filtered_count} new candidates to check (skipped $((uncached_count - filtered_count)) seen)"
-
+    # A candidate without its sentinel is not remembered: the sentinel can appear later.
     local candidate mdfind_checked=0 mdfind_matched=0
     local -a markers=()
     while IFS= read -r candidate; do
@@ -130,7 +98,9 @@ discover_new_paths_via_mdfind() {
         local skip=false
         local skip_dir
         for skip_dir in "${ASIMOV_SKIP_PATHS[@]}"; do
-            if [[ "$candidate" == "${skip_dir}"/* || "$candidate" == "${skip_dir}" ]]; then
+            # Unquoted: a skip path can be a glob, as in the find expression.
+            # shellcheck disable=SC2053
+            if [[ "$candidate" == ${skip_dir}/* || "$candidate" == ${skip_dir} ]]; then
                 skip=true
                 break
             fi
@@ -150,7 +120,9 @@ discover_new_paths_via_mdfind() {
         local i sentinel_name
         local -a matches
         for (( i = 0; i < ${#active_dirs[@]}; i++ )); do
-            [[ "${active_dirs[$i]}" == "$candidate_basename" ]] || continue
+            # Unquoted: a directory name can be a glob, as in the find expression.
+            # shellcheck disable=SC2053
+            [[ "$candidate_basename" == ${active_dirs[$i]} ]] || continue
             sentinel_name="${active_files[$i]}"
             if [[ "$sentinel_name" == *'*'* ]]; then
                 # In-process glob instead of a subshell + ls per candidate. The
@@ -186,17 +158,6 @@ discover_new_paths_via_mdfind() {
         find "${markers[@]}" \( -false ${find_parameters_marker[@]+"${find_parameters_marker[@]}"} \) || true
     fi
 
-    # Persist all checked candidates so they're skipped on the next cached run.
-    # Prevents re-checking 1000+ no-sentinel candidates every time.
-    # No-op for dry-run/no-cache (no persistent state should be written), and with a
-    # directory argument: its matches are not cached, so they must not count as seen.
-    if [[ -z "$ASIMOV_SCAN_DIR" && -z "$ASIMOV_DRY_RUN" && -z "$ASIMOV_NO_WRITE_CACHE" ]]; then
-        ensure_cache_dir
-        if cache_writable "$ASIMOV_MDFIND_SEEN"; then
-            # Markers are left out: a file whose content can change must be read again.
-            grep -Ev '/(CACHEDIR\.TAG|\.nobackup)$' "$uncached_file" >> "$ASIMOV_MDFIND_SEEN" || true
-        fi
-    fi
     rm -f "$uncached_file"
     verbose_timing "Spotlight: checked ${mdfind_checked} candidates, ${mdfind_matched} new matches"
 }
@@ -224,7 +185,8 @@ find_unindexed_children() (
         # Every list here is line-based, so a name with a newline cannot go in.
         [[ -L "$child" || "$child" == *$'\n'* ]] && continue
         for skip_dir in "${ASIMOV_SKIP_PATHS[@]}"; do
-            [[ "$child" == "$skip_dir" || "$child" == "$skip_dir"/* ]] && continue 2
+            # shellcheck disable=SC2053
+            [[ "$child" == $skip_dir || "$child" == $skip_dir/* ]] && continue 2
         done
         count=0
         for sub in "$child"/*/; do

@@ -81,6 +81,13 @@ asimov_target_user() {
     /usr/bin/stat -f '%Su' /dev/console 2>/dev/null || true
 }
 
+# Print the home folder of user $1, or nothing when the account cannot be read.
+# dscl prints a value that contains a space on a line of its own, indented by one.
+user_home() {
+    dscl . -read "/Users/$1" NFSHomeDirectory 2>/dev/null \
+        | sed -n -e 's/^NFSHomeDirectory: //p' -e 's/^ //p' || true
+}
+
 # Resolve the root directory to scan (the target user's home when running as root).
 resolve_asimov_root() {
     if [[ "${EUID:-$(id -u)}" -eq 0 ]]; then
@@ -88,7 +95,7 @@ resolve_asimov_root() {
         target_user="$(asimov_target_user)"
         if [[ -n "$target_user" && "$target_user" != "root" ]]; then
             local root_dir
-            root_dir="$(dscl . -read "/Users/${target_user}" NFSHomeDirectory 2>/dev/null | awk '{print $2}')"
+            root_dir="$(user_home "$target_user")"
             if [[ -n "$root_dir" ]]; then
                 echo "$root_dir"
                 return
@@ -129,7 +136,6 @@ init_root_paths() {
     readonly ASIMOV_CACHE_DIR="${ASIMOV_ROOT}/.cache/asimov"
     readonly ASIMOV_EXCLUDED_STATE="${ASIMOV_CACHE_DIR}/excluded"
     readonly ASIMOV_FAILED_STATE="${ASIMOV_CACHE_DIR}/failed"
-    readonly ASIMOV_MDFIND_SEEN="${ASIMOV_CACHE_DIR}/mdfind_seen"
     readonly ASIMOV_BLIND_SPOTS="${ASIMOV_CACHE_DIR}/blind_spots"
     readonly ASIMOV_PATH_CACHE="${ASIMOV_CACHE_DIR}/paths"
     readonly ASIMOV_SPOTLIGHT_STATE="${ASIMOV_CACHE_DIR}/spotlight_applied"

@@ -779,6 +779,24 @@ dirs = ~/Code/"
   assert_excluded "${HOME}/Code/app/node_modules"
 }
 
+@test "a home folder with a space is read whole from the account" {
+  mkdir "${TEST_TEMP_DIR}/dscl-bin"
+  local dscl="${TEST_TEMP_DIR}/dscl-bin/dscl"
+  : > "$dscl"
+  chmod +x "$dscl"
+  local script='. "$1/lib/asimov/bootstrap.sh"; user_home someone'
+  export PATH="${TEST_TEMP_DIR}/dscl-bin:$PATH"
+
+  # Real dscl puts a value with a space on the next line.
+  printf '#!/bin/sh\nprintf "NFSHomeDirectory:\\n /Users/my home\\n"\n' > "$dscl"
+  run "${ASIMOV_TEST_BASH:-bash}" -c "$script" _ "${BATS_TEST_DIRNAME}/.."
+  [[ "$output" == "/Users/my home" ]] || return 1
+
+  printf '#!/bin/sh\nprintf "NFSHomeDirectory: /Users/me\\n"\n' > "$dscl"
+  run "${ASIMOV_TEST_BASH:-bash}" -c "$script" _ "${BATS_TEST_DIRNAME}/.."
+  [[ "$output" == "/Users/me" ]]
+}
+
 @test "~ in the config is the scan root when HOME is not set" {
   # A root schedule has no HOME. The config module only needs ASIMOV_ROOT.
   write_config "[skip_paths]

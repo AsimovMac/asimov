@@ -27,7 +27,7 @@ expand_tm_path() {
         printf '%s\n' "${ASIMOV_ROOT}${rest}"
         return 0
     fi
-    home="$(dscl . -read "/Users/${user}" NFSHomeDirectory 2>/dev/null | sed -n 's/^NFSHomeDirectory: //p')"
+    home="$(user_home "$user")"
     [[ -n "$home" ]] || home="/Users/${user}"
     printf '%s\n' "${home}${rest}"
 }
