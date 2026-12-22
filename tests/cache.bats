@@ -111,6 +111,36 @@ load test_helper
   refute_excluded "${HOME}/Code/NoProj/DerivedData"
 }
 
+@test "candidates are compared with cached paths literally, not as patterns" {
+  local d
+  # A cached path covers what is inside it, not a sibling whose name starts the same.
+  for d in "Code/a.b*[x] é/node_modules" "Code/a.b*[x] é/node_modules/dep/node_modules" \
+           "Code/aXbb x é/node_modules" "Code/a.b*[x] é-2/node_modules"; do
+    create_project "${d%/node_modules}" "package.json" "node_modules"
+  done
+  write_path_cache "${HOME}/Code/a.b*[x] é/node_modules"
+  export ASIMOV_TEST_MDFIND_SENTINEL_RESULTS="${TEST_TEMP_DIR}/.mdfind_sentinel_results"
+  find "${HOME}/Code" -name node_modules > "$ASIMOV_TEST_MDFIND_SENTINEL_RESULTS"
+  # Nothing is excluded yet, so this also covers the empty excluded list.
+  run_asimov
+  [[ "$status" -eq 0 ]] || return 1
+  assert_excluded "${HOME}/Code/a.b*[x] é/node_modules" || return 1
+  assert_excluded "${HOME}/Code/aXbb x é/node_modules" || return 1
+  assert_excluded "${HOME}/Code/a.b*[x] é-2/node_modules" || return 1
+  [[ "$(count_exclusions)" -eq 3 ]]
+}
+
+@test "paths Spotlight reports as excluded are matched whole and literally" {
+  create_project "Code/a.b [x] é" "package.json" "node_modules"
+  create_project "Code/aXb x é" "package.json" "node_modules"
+  export ASIMOV_TEST_MDFIND_RESULTS="${TEST_TEMP_DIR}/.mdfind_results"
+  printf '%s\n' "${HOME}/Code/a.b [x] é/node_modules" "${HOME}/Code/aXb x é" > "$ASIMOV_TEST_MDFIND_RESULTS"
+  run_asimov --no-cache
+  [[ "$status" -eq 0 ]] || return 1
+  refute_excluded "${HOME}/Code/a.b [x] é/node_modules" || return 1
+  assert_excluded "${HOME}/Code/aXb x é/node_modules"
+}
+
 @test "mdfind candidates without sentinel are skipped on second run" {
   create_project "Code/Existing-Project" "package.json" "node_modules"
 

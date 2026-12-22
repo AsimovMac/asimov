@@ -64,14 +64,16 @@ discover_new_paths_via_mdfind() {
 
     # Descendant filter first: skip candidates nested under cached paths. TM exclusions
     # are recursive so descendants are already covered. Run this BEFORE the exact-match
-    # filter because it's fast (grep -Fvf ~4s on 15K lines) and eliminates ~90% of
-    # candidates, making the subsequent exact filter much cheaper.
+    # filter because it eliminates ~90% of candidates. awk looks up every ancestor of a
+    # candidate; `grep -Fvf` compares every pair and took ~4s on 15K lines.
     if [[ -n "$cached_paths_file" && -s "$cached_paths_file" ]]; then
-        local prefix_file
-        prefix_file="$(mktemp)"
-        sed 's|$|/|' "$cached_paths_file" > "$prefix_file"
-        grep -Fvf "$prefix_file" "$candidates_file" > "$uncached_file" || true
-        rm -f "$prefix_file"
+        LC_ALL=C awk '
+            list == "cached" { cached[$0]; next }
+            {
+                parent = $0
+                while (sub(/\/[^\/]*$/, "", parent)) if (parent in cached) next
+                print
+            }' list=cached "$cached_paths_file" list=candidates "$candidates_file" > "$uncached_file"
     else
         cp "$candidates_file" "$uncached_file"
     fi

@@ -111,7 +111,9 @@ build_find_skip_params() {
 # name. All of them are checked by one -execdir, so a directory named `target`
 # (six sentinels) costs one process instead of six.
 #
-# A sentinel is handed to `sh -c` as a positional arg, never interpolated into the
+# /bin/bash, not sh: on macOS /bin/sh starts a second shell, which makes it slower.
+#
+# A sentinel is handed to it as a positional arg, never interpolated into the
 # script body, so a crafted sentinel (from the data file or from user config)
 # cannot inject shell commands. Only a sentinel containing `*` is glob-expanded
 # (unquoted $s); its value is never re-parsed as shell code.
@@ -124,7 +126,7 @@ append_find_vendor_clause() {
         sentinel_check=( -execdir test -e "$1" \; )
     else
         # shellcheck disable=SC2016
-        sentinel_check=( -execdir sh -c '
+        sentinel_check=( -execdir /bin/bash -c '
             for s; do
                 case $s in
                     *"*"*) for m in $s; do [ -e "$m" ] && exit 0; done ;;
@@ -135,7 +137,6 @@ append_find_vendor_clause() {
     fi
 
     find_parameters_vendor+=( -or \( \
-        -type d \
         -name "${dir_name}" \
         "${sentinel_check[@]}" \
         -prune \
@@ -211,6 +212,10 @@ build_find_vendor_params() {
         read -ra group <<< "${sentinels[$i]}"
         append_find_vendor_clause "${names[$i]}" "${group[@]}"
     done
+
+    # One -type d for all names. It must not cover the markers, which are files.
+    find_parameters_vendor=( -or \( -type d \( -false \
+        ${find_parameters_vendor[@]+"${find_parameters_vendor[@]}"} \) \) )
 
     build_find_marker_params
     find_parameters_vendor+=( ${find_parameters_marker[@]+"${find_parameters_marker[@]}"} )
