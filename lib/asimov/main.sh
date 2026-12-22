@@ -13,6 +13,7 @@ parse_args() {
     ASIMOV_NO_READ_CACHE=
     ASIMOV_NO_WRITE_CACHE=
     ASIMOV_SCAN_DIR=
+    ASIMOV_REMOVE=
     ASIMOV_COMMAND=scan
 
     # Subcommands are recognised only as the first argument, so that a directory
@@ -20,6 +21,7 @@ parse_args() {
     case "${1:-}" in
         prune)  ASIMOV_COMMAND=prune;  shift ;;
         doctor) ASIMOV_COMMAND=doctor; shift ;;
+        spotlight) ASIMOV_COMMAND=spotlight; shift ;;
     esac
 
     local arg
@@ -33,12 +35,13 @@ parse_args() {
             # back-compat aliases: --full-scan = --no-read-cache; --no-cache = both.
             --no-read-cache)  ASIMOV_NO_READ_CACHE=1 ;;
             --no-write-cache) ASIMOV_NO_WRITE_CACHE=1 ;;
+            --remove)         ASIMOV_REMOVE=1 ;;
             --full-scan)  ASIMOV_NO_READ_CACHE=1 ;;
             --no-cache)   ASIMOV_NO_READ_CACHE=1; ASIMOV_NO_WRITE_CACHE=1 ;;
             --help)       print_usage; exit 0 ;;
             --version)    printf '%s\n' "$ASIMOV_VERSION"; exit 0 ;;
             -*)
-                echo "asimov: unknown option '$arg'" >&2
+                msg_error "asimov: unknown option '$arg'"
                 print_usage >&2
                 exit 1
                 ;;
@@ -49,7 +52,7 @@ parse_args() {
     done
 
     if [[ -n "$ASIMOV_QUIET" && -n "$ASIMOV_VERBOSE" ]]; then
-        echo "asimov: --quiet and --verbose are mutually exclusive" >&2
+        msg_error "asimov: --quiet and --verbose are mutually exclusive"
         exit 1
     fi
 }
@@ -57,7 +60,7 @@ parse_args() {
 # The default command: find dependency directories and exclude them.
 cmd_scan() {
     if [[ ! -d "$ASIMOV_ROOT" ]]; then
-        echo "asimov: root directory does not exist or is not a directory: $ASIMOV_ROOT" >&2
+        msg_error "asimov: root directory does not exist or is not a directory: $ASIMOV_ROOT"
         exit 1
     fi
 
@@ -74,6 +77,16 @@ cmd_scan() {
 
     build_excluded_cache
 
+    # Resolve the configured extra fixed dirs once, before the scan: layer 2 of
+    # exclude_paths_from_stdin compares candidates against real directories.
+    ASIMOV_RESOLVED_EXTRA_FIXED_DIRS=()
+    local entry dir
+    for entry in ${ASIMOV_CONFIG_EXTRA_FIXED_DIRS[@]+"${ASIMOV_CONFIG_EXTRA_FIXED_DIRS[@]}"}; do
+        while IFS= read -r dir; do
+            ASIMOV_RESOLVED_EXTRA_FIXED_DIRS+=("$dir")
+        done < <(expand_fixed_dir "$entry")
+    done
+
     # Cache is read when the cache file exists and reads aren't disabled
     # (--no-read-cache / --full-scan / --no-cache force a full scan).
     if [[ -z "$ASIMOV_NO_READ_CACHE" ]] && cache_readable "$ASIMOV_PATH_CACHE"; then
@@ -87,9 +100,14 @@ cmd_scan() {
     if [[ "$ASIMOV_CONFIG_FIXED_DIRS_ENABLED" == "true" ]]; then
         exclude_existing_dirs '💾 Excluding known cache directories…' "${ASIMOV_FIXED_DIRS[@]}"
     fi
-    if [[ ${#ASIMOV_CONFIG_EXTRA_FIXED_DIRS[@]} -gt 0 ]]; then
+    # App caches are opt-in via config. They live under ~/Library, which find and
+    # Spotlight skip, so they need no place in layer 2 of exclude_paths_from_stdin.
+    if [[ "$ASIMOV_CONFIG_APP_CACHES_ENABLED" == "true" ]]; then
+        exclude_existing_dirs '🧹 Excluding application caches…' "${ASIMOV_APP_CACHE_DIRS[@]}"
+    fi
+    if [[ ${#ASIMOV_RESOLVED_EXTRA_FIXED_DIRS[@]} -gt 0 ]]; then
         exclude_existing_dirs '⚙️  Excluding user-configured directories…' \
-            "${ASIMOV_CONFIG_EXTRA_FIXED_DIRS[@]}"
+            "${ASIMOV_RESOLVED_EXTRA_FIXED_DIRS[@]}"
     fi
 
     verbose_timing "All exclusions processed"
@@ -97,7 +115,7 @@ cmd_scan() {
     return 0
 }
 
-# Cached run: top up known paths via Spotlight and walk its blind spots.
+# Cached run: exclude everything already known, then top up via Spotlight.
 scan_from_cache() {
     [[ -z "$ASIMOV_QUIET" ]] && printf '\n%s⏳ Using cached paths…%s\n' \
         "$ASIMOV_COLOR_INFO" "$ASIMOV_COLOR_RESET"
@@ -113,8 +131,6 @@ scan_from_cache() {
     new_paths="$(mktemp)"
     discover_new_paths_via_mdfind "$cached_valid" > "$new_paths"
     verbose_timing "Spotlight discovery: $(wc -l < "$new_paths" | tr -d ' ') new paths"
-
-    discover_paths_in_spotlight_blind_spots "$cached_valid" >> "$new_paths"
 
     # Exclude all paths (cached + new), deduped to remove nested redundancies.
     # Time Machine exclusions are recursive, so excluding a parent covers descendants.
@@ -179,9 +195,21 @@ asimov_main() {
     init_root_paths
     load_config
 
+    # [cache] read = false makes every run behave as if --no-read-cache were
+    # passed, so a scheduled run can do a full scan without editing its plist.
+    if [[ "$ASIMOV_CONFIG_CACHE_READ" == "false" ]]; then
+        ASIMOV_NO_READ_CACHE=1
+    fi
+
+    if [[ -n "$ASIMOV_REMOVE" && "$ASIMOV_COMMAND" != spotlight ]]; then
+        msg_error "asimov: --remove applies to 'asimov spotlight' only"
+        exit 1
+    fi
+
     case "$ASIMOV_COMMAND" in
         prune)  cmd_prune;  exit 0 ;;
         doctor) cmd_doctor; exit $? ;;
+        spotlight) cmd_spotlight; exit $? ;;
         scan)   cmd_scan;   exit 0 ;;
     esac
 }

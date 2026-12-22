@@ -6,6 +6,7 @@
 #
 #   sentinel    a directory to exclude, plus the file that must sit next to it
 #   fixed dir   a global tool cache, always excluded, no sentinel
+#   app cache   a non-developer app cache, excluded when [app_caches] is on
 #   skip path   a directory never descended into
 #
 # Parallel arrays rather than associative ones: macOS ships bash 3.2, which has
@@ -21,13 +22,14 @@ ASIMOV_SENTINEL_ECOSYSTEM=()
 ASIMOV_FIXED_DIRS=()
 ASIMOV_FIXED_DIR_TOOL=()
 ASIMOV_SKIP_PATHS=()
+ASIMOV_APP_CACHE_DIRS=()
 
 # Abort with a clear message when a data file is missing. A data file that
 # vanished means a broken install, not a recoverable condition.
 require_data_file() {
     [[ -r "$1" ]] && return 0
-    echo "asimov: missing data file: $1" >&2
-    echo "  This install is incomplete. Reinstall asimov, or set ASIMOV_DATA to the data directory." >&2
+    msg_error "asimov: missing data file: $1"
+    msg_hint "This install is incomplete. Reinstall asimov, or set ASIMOV_DATA to the data directory."
     exit 1
 }
 
@@ -40,7 +42,7 @@ load_sentinels() {
     while IFS=$'\t' read -r dir sentinel ecosystem _ || [[ -n "$dir" ]]; do
         [[ -z "$dir" || "$dir" == '#'* ]] && continue
         if [[ -z "$sentinel" ]]; then
-            echo "asimov: ${file}: entry '${dir}' has no sentinel, skipping" >&2
+            msg_warn "asimov: ${file}: entry '${dir}' has no sentinel, skipping"
             continue
         fi
         ASIMOV_SENTINEL_DIR+=("$dir")
@@ -61,6 +63,18 @@ load_fixed_dirs() {
         [[ -z "$path" || "$path" == '#'* ]] && continue
         ASIMOV_FIXED_DIRS+=("${ASIMOV_ROOT}/${path}")
         ASIMOV_FIXED_DIR_TOOL+=("${tool:-unknown}")
+    done < "$file"
+}
+
+# Load data/app-caches.tsv into ASIMOV_APP_CACHE_DIRS (absolute, may be globs).
+load_app_caches() {
+    local file="${ASIMOV_DATA}/app-caches.tsv"
+    require_data_file "$file"
+
+    local path
+    while IFS=$'\t' read -r path _ || [[ -n "$path" ]]; do
+        [[ -z "$path" || "$path" == '#'* ]] && continue
+        ASIMOV_APP_CACHE_DIRS+=("${ASIMOV_ROOT}/${path}")
     done < "$file"
 }
 
@@ -109,5 +123,6 @@ sentinel_active_pairs() {
 load_data() {
     load_sentinels
     load_fixed_dirs
+    load_app_caches
     load_skip_paths
 }

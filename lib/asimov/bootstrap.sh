@@ -24,9 +24,41 @@ else
     readonly ASIMOV_COLOR_RESET=''
 fi
 
+# Diagnostics go to stderr, which is redirected apart from stdout, so they get
+# their own colours, gated on stderr's own terminal check.
+if [[ -t 2 ]]; then
+    readonly ASIMOV_ERR_ERROR=$'\033[0;31m'
+    readonly ASIMOV_ERR_WARN=$'\033[0;33m'
+    readonly ASIMOV_ERR_DIM=$'\033[0;90m'
+    readonly ASIMOV_ERR_RESET=$'\033[0m'
+else
+    readonly ASIMOV_ERR_ERROR=''
+    readonly ASIMOV_ERR_WARN=''
+    readonly ASIMOV_ERR_DIM=''
+    readonly ASIMOV_ERR_RESET=''
+fi
+
+# Red error line on stderr. The caller's text is printed as is, after the marker.
+msg_error() {
+    printf '%s✗ %s%s\n' "$ASIMOV_ERR_ERROR" "$1" "$ASIMOV_ERR_RESET" >&2
+}
+
+# Yellow warning line on stderr. Not silenced by --quiet here: callers decide.
+msg_warn() {
+    printf '%s⚠ %s%s\n' "$ASIMOV_ERR_WARN" "$1" "$ASIMOV_ERR_RESET" >&2
+}
+
+# Dim, indented continuation line for the error or warning above it.
+msg_hint() {
+    printf '%s  %s%s\n' "$ASIMOV_ERR_DIM" "$1" "$ASIMOV_ERR_RESET" >&2
+}
+
 # Time Machine's system preferences, home of the "sticky" path exclusion list
 # (tmutil addexclusion -p). Overridable so tests can point at a fixture.
 readonly ASIMOV_TM_PLIST="${ASIMOV_TM_PLIST:-/Library/Preferences/com.apple.TimeMachine.plist}"
+
+# Spotlight's Privacy list (`asimov spotlight`). Root-only. Overridable for tests.
+readonly ASIMOV_SPOTLIGHT_PLIST="${ASIMOV_SPOTLIGHT_PLIST:-/System/Volumes/Data/.Spotlight-V100/VolumeConfiguration.plist}"
 
 # Print a dim timestamped debug line when --verbose is set.
 # Uses bash's built-in $SECONDS variable (auto-increments from 0 at script start).
@@ -34,17 +66,29 @@ readonly ASIMOV_TM_PLIST="${ASIMOV_TM_PLIST:-/Library/Preferences/com.apple.Time
 # (e.g. inside discover_new_paths_via_mdfind whose stdout is captured to a file).
 verbose_timing() {
     [[ -n "$ASIMOV_VERBOSE" ]] || return 0
-    printf '%s  [%ds] %s%s\n' "$ASIMOV_COLOR_DIM" "$SECONDS" "$1" "$ASIMOV_COLOR_RESET" >&2
+    printf '%s  [%ds] %s%s\n' "$ASIMOV_ERR_DIM" "$SECONDS" "$1" "$ASIMOV_ERR_RESET" >&2
 }
 
-# Resolve the root directory to scan (console user's home when running as root).
+# Print the user a root run works for: whoever ran sudo, else the console user.
+# Every root path uses this one lookup, so the home that is read and the owner the
+# cache is handed to are always the same person. Prints nothing when unknown.
+# /usr/bin/stat because a Homebrew GNU stat on PATH takes different flags.
+asimov_target_user() {
+    if [[ -n "${SUDO_USER:-}" && "$SUDO_USER" != "root" ]]; then
+        printf '%s\n' "$SUDO_USER"
+        return 0
+    fi
+    /usr/bin/stat -f '%Su' /dev/console 2>/dev/null || true
+}
+
+# Resolve the root directory to scan (the target user's home when running as root).
 resolve_asimov_root() {
     if [[ "${EUID:-$(id -u)}" -eq 0 ]]; then
-        local console_user
-        console_user="$(stat -f '%Su' /dev/console 2>/dev/null || echo '')"
-        if [[ -n "$console_user" && "$console_user" != "root" ]]; then
+        local target_user
+        target_user="$(asimov_target_user)"
+        if [[ -n "$target_user" && "$target_user" != "root" ]]; then
             local root_dir
-            root_dir="$(dscl . -read "/Users/${console_user}" NFSHomeDirectory 2>/dev/null | awk '{print $2}')"
+            root_dir="$(dscl . -read "/Users/${target_user}" NFSHomeDirectory 2>/dev/null | awk '{print $2}')"
             if [[ -n "$root_dir" ]]; then
                 echo "$root_dir"
                 return
@@ -81,5 +125,6 @@ init_root_paths() {
     readonly ASIMOV_FAILED_STATE="${ASIMOV_CACHE_DIR}/failed"
     readonly ASIMOV_MDFIND_SEEN="${ASIMOV_CACHE_DIR}/mdfind_seen"
     readonly ASIMOV_PATH_CACHE="${ASIMOV_CACHE_DIR}/paths"
+    readonly ASIMOV_SPOTLIGHT_STATE="${ASIMOV_CACHE_DIR}/spotlight_applied"
     readonly ASIMOV_CONFIG_FILE="${ASIMOV_ROOT}/.config/asimov/config"
 }

@@ -108,6 +108,28 @@ require_non_root() {
   [[ "$output" == *"loaded"* ]]
 }
 
+@test "doctor reports a loaded modern Homebrew schedule (sh.brew.asimov) as healthy" {
+  write_launch_agent_with_args "sh.brew.asimov" "$(command -v bash)"
+  set_loaded_agents "sh.brew.asimov"
+
+  run_asimov doctor
+
+  [[ "$status" -eq 0 ]]
+  [[ "$output" == *"sh.brew.asimov"* ]]
+  [[ "$output" == *"loaded"* ]]
+}
+
+@test "doctor offers to start an unloaded modern Homebrew schedule (sh.brew.asimov)" {
+  write_launch_agent_with_args "sh.brew.asimov" "$(command -v bash)"
+  set_loaded_agents
+
+  run_asimov doctor
+
+  [[ "$status" -eq 1 ]]
+  [[ "$output" == *"sh.brew.asimov"* ]]
+  [[ "$output" == *"brew services start asimov"* ]]
+}
+
 @test "doctor flags a plist whose program no longer exists" {
   write_launch_agent "homebrew.mxcl.asimov" "/opt/homebrew/Cellar/asimov/0.3.0/bin/asimov"
   set_loaded_agents "homebrew.mxcl.asimov"
@@ -118,6 +140,41 @@ require_non_root() {
   [[ "$output" == *"homebrew.mxcl.asimov"* ]]
   [[ "$output" == *"/opt/homebrew/Cellar/asimov/0.3.0/bin/asimov"* ]]
   [[ "$output" == *"no longer exists"* ]]
+}
+
+@test "doctor flags a ProgramArguments plist whose program no longer exists" {
+  write_launch_agent_with_args "sh.brew.asimov" "/opt/homebrew/Cellar/asimov/0.3.0/bin/asimov"
+  set_loaded_agents "sh.brew.asimov"
+
+  run_asimov doctor
+
+  [[ "$status" -eq 1 ]]
+  [[ "$output" == *"sh.brew.asimov"* ]]
+  [[ "$output" == *"/opt/homebrew/Cellar/asimov/0.3.0/bin/asimov"* ]]
+  [[ "$output" == *"no longer exists"* ]]
+}
+
+@test "doctor suggests brew services cleanup when the brew schedule's program is gone" {
+  write_launch_agent_with_args "sh.brew.asimov" "/opt/homebrew/Cellar/asimov/0.3.0/bin/asimov"
+  set_loaded_agents "sh.brew.asimov"
+
+  run_asimov doctor
+
+  [[ "$status" -eq 1 ]]
+  [[ "$output" == *"brew services cleanup"* ]]
+  [[ "$output" != *"rm ${HOME}/Library/LaunchAgents/sh.brew.asimov.plist"* ]]
+}
+
+@test "doctor advises keeping the brew schedule when it is one of several" {
+  write_launch_agent_with_args "sh.brew.asimov" "$(command -v bash)"
+  write_launch_agent "com.django23.asimov" "$(command -v bash)"
+  set_loaded_agents "sh.brew.asimov" "com.django23.asimov"
+
+  run_asimov doctor
+
+  [[ "$status" -eq 1 ]]
+  [[ "$output" == *"more than one schedule"* ]]
+  [[ "$output" == *"Keep sh.brew.asimov"* ]]
 }
 
 @test "doctor flags two schedules running at once" {
@@ -139,6 +196,32 @@ require_non_root() {
 
   [[ "$output" == *"launchctl bootout"* ]]
   [[ "$output" == *"homebrew.mxcl.asimov"* ]]
+}
+
+@test "doctor flags a root brew schedule and prints the move to your user" {
+  mkdir -p "$ASIMOV_DOCTOR_DAEMONS_DIR"
+  touch "${ASIMOV_DOCTOR_DAEMONS_DIR}/homebrew.mxcl.asimov.plist"
+
+  run_asimov doctor
+
+  [[ "$status" -eq 1 ]]
+  [[ "$output" == *"homebrew.mxcl.asimov: runs as root"* ]]
+  [[ "$output" == *"sudo brew services stop asimov"* ]]
+  [[ "$output" == *"sudo rm -rf ${HOME}/.cache/asimov"* ]]
+  [[ "$output" == *"brew services start asimov"* ]]
+  [[ "$output" != *"not scheduled"* ]]
+}
+
+@test "doctor flags a root schedule from an old install with launchctl steps" {
+  mkdir -p "$ASIMOV_DOCTOR_DAEMONS_DIR"
+  touch "${ASIMOV_DOCTOR_DAEMONS_DIR}/com.stevegrunwell.asimov.plist"
+
+  run_asimov doctor
+
+  [[ "$status" -eq 1 ]]
+  [[ "$output" == *"com.stevegrunwell.asimov: runs as root"* ]]
+  [[ "$output" == *"sudo launchctl bootout system/com.stevegrunwell.asimov"* ]]
+  [[ "$output" != *"sudo brew services stop"* ]]
 }
 
 @test "doctor says so when nothing is scheduled" {
@@ -270,6 +353,46 @@ extra = ~/Music"
   [[ "$output" == *"looks valid"* ]]
 }
 
+@test "doctor accepts [cache] read" {
+  write_config "[cache]
+read = false"
+
+  run_asimov doctor
+
+  [[ "$status" -eq 0 ]]
+  [[ "$output" == *"looks valid"* ]]
+}
+
+@test "doctor flags a [cache] read value that is not true or false" {
+  write_config "[cache]
+read = no"
+
+  run_asimov doctor
+
+  [[ "$status" -eq 1 ]]
+  [[ "$output" == *"read must be true or false"* ]]
+}
+@test "doctor accepts [app_caches] enabled" {
+  write_config "[app_caches]
+enabled = true"
+
+  run_asimov doctor
+
+  [[ "$status" -eq 0 ]]
+  [[ "$output" == *"looks valid"* ]]
+}
+
+@test "doctor flags an [app_caches] enabled value that is not true or false" {
+  write_config "[app_caches]
+enabled = yes"
+
+  run_asimov doctor
+
+  [[ "$status" -eq 1 ]]
+  [[ "$output" == *"[app_caches] enabled must be true or false"* ]]
+}
+
+
 @test "doctor flags an unknown key under [skip_paths]" {
   write_config "[skip_paths]
 exrta = ~/Music"
@@ -343,3 +466,4 @@ enabled = true"
   run_asimov doctor
   [[ "$output" == *"No problems found"* ]]
 }
+

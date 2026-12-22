@@ -19,6 +19,10 @@ setup() {
   done < <(printf '%s\n' "${PATH//:/$'\n'}")
   export PATH="$clean_path"
 
+  # Never read the real system schedules from a test.
+  ASIMOV_DOCTOR_DAEMONS_DIR="${TEST_TEMP_DIR}/LaunchDaemons"
+  export ASIMOV_DOCTOR_DAEMONS_DIR
+
   ASIMOV_TEST_EXCLUSIONS="${TEST_TEMP_DIR}/.exclusions"
   export ASIMOV_TEST_EXCLUSIONS
   touch "$ASIMOV_TEST_EXCLUSIONS"
@@ -86,6 +90,33 @@ refute_excluded() {
     cat "$ASIMOV_TEST_EXCLUSIONS" >&2
     return 1
   fi
+}
+
+# Delete a directory and create it again, as `rm -rf node_modules && npm install`
+# does. Time Machine stores an exclusion as an xattr on the directory itself, so
+# the new directory is no longer excluded; drop it from the mock's database too.
+#
+# Usage: recreate_dir <path>
+recreate_dir() {
+  local path="$1"
+  rm -rf "$path"
+  mkdir -p "$path"
+  { grep -Fxv "$path" "$ASIMOV_TEST_EXCLUSIONS" || true; } > "${ASIMOV_TEST_EXCLUSIONS}.tmp"
+  mv -f "${ASIMOV_TEST_EXCLUSIONS}.tmp" "$ASIMOV_TEST_EXCLUSIONS"
+}
+
+# Log every mock tmutil call from here on (see tests/bin/tmutil).
+log_tmutil_calls() {
+  ASIMOV_TEST_TMUTIL_LOG="${TEST_TEMP_DIR}/.tmutil_log"
+  export ASIMOV_TEST_TMUTIL_LOG
+  : > "$ASIMOV_TEST_TMUTIL_LOG"
+}
+
+# Print the logged mock tmutil calls for one subcommand.
+#
+# Usage: tmutil_calls isexcluded
+tmutil_calls() {
+  grep "^$1 " "$ASIMOV_TEST_TMUTIL_LOG" || true
 }
 
 # Write a config file for testing.
@@ -234,6 +265,30 @@ write_launch_agent() {
     <string>${label}</string>
     <key>Program</key>
     <string>${program}</string>
+    <key>StartInterval</key>
+    <integer>86400</integer>
+</dict>
+</plist>
+PLIST
+}
+
+# Write a LaunchAgent plist using ProgramArguments (as Homebrew does).
+write_launch_agent_with_args() {
+    local label="$1"
+    local program="${2:-/usr/local/bin/asimov}"
+    local dir="${HOME}/Library/LaunchAgents"
+    mkdir -p "$dir"
+    cat > "${dir}/${label}.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>${label}</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>${program}</string>
+    </array>
     <key>StartInterval</key>
     <integer>86400</integer>
 </dict>

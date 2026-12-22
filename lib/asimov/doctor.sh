@@ -14,15 +14,18 @@
 #     arguments at all, so running it to ask its version would start a real
 #     scan; versions are read out of the file instead.
 
-# The label a current install schedules itself under. Everything else in the
-# list below is a leftover to be removed, never re-loaded.
+# The label a current install schedules itself under, and the one `brew services`
+# uses. Everything else in the list below is a leftover to be removed, never
+# re-loaded.
 readonly ASIMOV_CURRENT_LABEL='com.stevegrunwell.asimov'
+readonly ASIMOV_BREW_LABEL='sh.brew.asimov'
 
 # Every known LaunchAgent label Asimov has ever shipped under, plus Homebrew's.
 readonly ASIMOV_DOCTOR_LABELS=(
     'com.stevegrunwell.asimov'   # current, and the original
     'com.django23.asimov'        # the v0.4.x–v0.8.0 fork
-    'homebrew.mxcl.asimov'       # brew services
+    'sh.brew.asimov'             # brew services
+    'homebrew.mxcl.asimov'       # brew services (legacy)
 )
 
 ASIMOV_DOCTOR_PROBLEMS=0
@@ -149,18 +152,28 @@ doctor_check_schedule() {
     doctor_heading 'Schedule'
 
     local agents_dir="${ASIMOV_ROOT}/Library/LaunchAgents"
-    local label plist program active=0
+    local label plist program active=0 keep="$ASIMOV_CURRENT_LABEL"
 
     for label in "${ASIMOV_DOCTOR_LABELS[@]}"; do
         plist="${agents_dir}/${label}.plist"
         [[ -f "$plist" ]] || continue
         active=$((active + 1))
+        [[ "$label" == "$ASIMOV_BREW_LABEL" ]] && keep="$ASIMOV_BREW_LABEL"
 
-        program="$(plutil -extract Program raw "$plist" 2>/dev/null || true)"
+        # Homebrew writes ProgramArguments, not Program. PlistBuddy, not plutil:
+        # plutil on macOS 15 cannot extract an array element. Only an absolute
+        # path counts, so an error message is never mistaken for a program.
+        program="$(/usr/libexec/PlistBuddy -c 'Print :Program' "$plist" 2>/dev/null || true)"
+        [[ "$program" == /* ]] || program="$(/usr/libexec/PlistBuddy -c 'Print :ProgramArguments:0' "$plist" 2>/dev/null || true)"
+        [[ "$program" == /* ]] || program=""
         if [[ -n "$program" && ! -x "$program" ]]; then
             doctor_problem "${label}: its program ${program} no longer exists"
-            doctor_fix "launchctl bootout gui/\$(id -u)/${label}"
-            doctor_fix "rm ${plist}"
+            if [[ "$label" == "$ASIMOV_BREW_LABEL" ]]; then
+                doctor_fix "brew services cleanup"
+            else
+                doctor_fix "launchctl bootout gui/\$(id -u)/${label}"
+                doctor_fix "rm ${plist}"
+            fi
             continue
         fi
 
@@ -169,6 +182,9 @@ doctor_check_schedule() {
         elif [[ "$label" == "$ASIMOV_CURRENT_LABEL" ]]; then
             doctor_problem "${label}: installed but not loaded, so it never runs"
             doctor_fix "launchctl bootstrap gui/\$(id -u) ${plist}"
+        elif [[ "$label" == "$ASIMOV_BREW_LABEL" ]]; then
+            doctor_problem "${label}: installed but not loaded, so it never runs"
+            doctor_fix "brew services start asimov"
         else
             # A label we no longer ship, sitting unloaded: a leftover from an
             # older install. Loading it is never the right advice.
@@ -177,11 +193,31 @@ doctor_check_schedule() {
         fi
     done
 
+    # A schedule in /Library/LaunchDaemons runs as root (`sudo brew services
+    # start asimov`, or an old install), and leaves root-owned files in the
+    # cache that break your own runs (#145). Name it as the cause.
+    local daemons_dir="${ASIMOV_DOCTOR_DAEMONS_DIR:-/Library/LaunchDaemons}"
+    for label in "${ASIMOV_DOCTOR_LABELS[@]}"; do
+        plist="${daemons_dir}/${label}.plist"
+        [[ -f "$plist" ]] || continue
+        active=$((active + 1))
+        doctor_problem "${label}: runs as root from ${daemons_dir}, which leaves root-owned files in ${ASIMOV_CACHE_DIR}"
+        if [[ "$label" == "$ASIMOV_BREW_LABEL" || "$label" == 'homebrew.mxcl.asimov' ]]; then
+            doctor_fix "sudo brew services stop asimov"
+            doctor_fix "sudo rm -rf ${ASIMOV_CACHE_DIR}"
+            doctor_fix "brew services start asimov"
+        else
+            doctor_fix "sudo launchctl bootout system/${label}"
+            doctor_fix "sudo rm ${plist}"
+            doctor_fix "sudo rm -rf ${ASIMOV_CACHE_DIR}"
+        fi
+    done
+
     if [[ "$active" -eq 0 ]]; then
         doctor_note "not scheduled — Asimov only runs when you run it"
     elif [[ "$active" -gt 1 ]]; then
         doctor_problem "more than one schedule is installed (${active}) — they will both run"
-        doctor_fix "Keep com.stevegrunwell.asimov and bootout the rest."
+        doctor_fix "Keep ${keep} and bootout the rest."
     fi
     return 0
 }
@@ -259,9 +295,10 @@ doctor_check_config() {
         return 0
     fi
 
-    # Same grammar load_config accepts, but here anything unrecognised is
-    # reported instead of silently ignored — a typo'd key is invisible otherwise.
-    local section="" line key unknown=0
+    # Same grammar load_config accepts, but here anything unrecognised, or a
+    # value Asimov can't use, is reported instead of silently ignored — a
+    # typo'd key is invisible otherwise.
+    local section="" line key value problems=0
     while IFS= read -r line || [[ -n "$line" ]]; do
         line="${line%%#*}"
         line="${line#"${line%%[![:space:]]*}"}"
@@ -271,9 +308,9 @@ doctor_check_config() {
         if [[ "$line" =~ ^\[([a-z_]+)\]$ ]]; then
             section="${BASH_REMATCH[1]}"
             case "$section" in
-                fixed_dirs|scan|sentinels|skip_paths) ;;
+                app_caches|cache|fixed_dirs|scan|sentinels|skip_paths) ;;
                 *)
-                    unknown=$((unknown + 1))
+                    problems=$((problems + 1))
                     doctor_problem "unknown section [${section}] in ${ASIMOV_CONFIG_FILE}"
                     ;;
             esac
@@ -282,14 +319,21 @@ doctor_check_config() {
 
         if [[ "$line" =~ ^([a-z_]+)[[:space:]]*=[[:space:]]*(.*)$ ]]; then
             key="${BASH_REMATCH[1]}"
+            value="${BASH_REMATCH[2]}"
             case "${section}:${key}" in
+                app_caches:enabled|cache:read)
+                    if [[ "$value" != "true" && "$value" != "false" ]]; then
+                        problems=$((problems + 1))
+                        doctor_problem "[${section}] ${key} must be true or false, not '${value}', in ${ASIMOV_CONFIG_FILE}"
+                    fi
+                    ;;
                 fixed_dirs:enabled|fixed_dirs:extra|scan:extra|scan:dirs|\
                 sentinels:extra|sentinels:disabled|skip_paths:extra) ;;
                 *)
                     # A key under an already-reported section is the same fault.
                     case "$section" in
-                        fixed_dirs|scan|sentinels|skip_paths)
-                            unknown=$((unknown + 1))
+                        app_caches|cache|fixed_dirs|scan|sentinels|skip_paths)
+                            problems=$((problems + 1))
                             doctor_problem "unknown key '${key}' under [${section}] in ${ASIMOV_CONFIG_FILE}"
                             ;;
                     esac
@@ -298,7 +342,7 @@ doctor_check_config() {
         fi
     done < "$ASIMOV_CONFIG_FILE"
 
-    [[ "$unknown" -eq 0 ]] && doctor_ok "${ASIMOV_CONFIG_FILE} looks valid"
+    [[ "$problems" -eq 0 ]] && doctor_ok "${ASIMOV_CONFIG_FILE} looks valid"
     return 0
 }
 
@@ -308,7 +352,7 @@ doctor_check_data() {
     doctor_heading 'Data'
 
     local file name missing=0
-    for name in sentinels fixed-dirs skip-paths; do
+    for name in sentinels fixed-dirs app-caches skip-paths; do
         file="${ASIMOV_DATA}/${name}.tsv"
         if [[ ! -r "$file" ]]; then
             missing=$((missing + 1))
@@ -324,7 +368,7 @@ doctor_check_data() {
     # Safe to load now that every file is present: doctor is the one command that
     # must survive a broken install, so it checks before loading rather than after.
     load_data
-    doctor_ok "${#ASIMOV_SENTINEL_DIR[@]} sentinels, ${#ASIMOV_FIXED_DIRS[@]} fixed directories (${ASIMOV_DATA})"
+    doctor_ok "${#ASIMOV_SENTINEL_DIR[@]} sentinels, ${#ASIMOV_FIXED_DIRS[@]} fixed directories, ${#ASIMOV_APP_CACHE_DIRS[@]} app caches (${ASIMOV_DATA})"
     return 0
 }
 

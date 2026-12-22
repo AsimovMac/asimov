@@ -396,6 +396,61 @@ extra = ~/.custom-cache"
   [[ "$(count_exclusions)" -eq 1 ]]
 }
 
+@test "config: extra fixed dir expands a glob" {
+  mkdir -p "${HOME}/builds/alpha/dist" "${HOME}/builds/beta/dist"
+  write_config "[fixed_dirs]
+extra = ~/builds/*/dist"
+  run_asimov
+  assert_excluded "${HOME}/builds/alpha/dist"
+  assert_excluded "${HOME}/builds/beta/dist"
+}
+
+@test "config: extra fixed dir glob keeps paths containing spaces intact" {
+  mkdir -p "${HOME}/Application Support/My App/Code Cache"
+  write_config "[fixed_dirs]
+extra = ~/Application Support/*/Code Cache"
+  run_asimov
+  assert_excluded "${HOME}/Application Support/My App/Code Cache"
+}
+
+@test "config: extra fixed dir glob matching nothing is not an error" {
+  write_config "[fixed_dirs]
+extra = ~/nowhere/*/dist"
+  run_asimov
+  [[ "$status" -eq 0 ]]
+  [[ "$(count_exclusions)" -eq 0 ]]
+}
+
+@test "config: extra fixed dir glob only matches directories, not files" {
+  mkdir -p "${HOME}/builds/alpha"
+  touch "${HOME}/builds/alpha/dist"
+  write_config "[fixed_dirs]
+extra = ~/builds/*/dist"
+  run_asimov
+  [[ "$status" -eq 0 ]]
+  [[ "$(count_exclusions)" -eq 0 ]]
+}
+
+@test "config: extra fixed dir that exists as written is never globbed" {
+  # Backwards compatibility: [a] would match a directory named "a" as a glob.
+  mkdir -p "${HOME}/odd/[a]" "${HOME}/odd/a"
+  write_config "[fixed_dirs]
+extra = ~/odd/[a]"
+  run_asimov
+  assert_excluded "${HOME}/odd/[a]"
+  refute_excluded "${HOME}/odd/a"
+}
+
+@test "config: extra fixed dir glob suppresses nested sentinel exclusions" {
+  create_project "builds/alpha/My-Project" "package.json" "node_modules"
+  write_config "[fixed_dirs]
+extra = ~/builds/*"
+  run_asimov --no-cache
+  assert_excluded "${HOME}/builds/alpha"
+  refute_excluded "${HOME}/builds/alpha/My-Project/node_modules"
+  [[ "$(count_exclusions)" -eq 1 ]]
+}
+
 @test "config: extra sentinel pair triggers exclusion" {
   create_project "Code/My-Project" "custom.config" ".custom-deps"
   write_config "[sentinels]
@@ -410,6 +465,20 @@ extra = .custom-deps custom.config"
 disabled = node_modules package.json"
   run_asimov
   refute_excluded "${HOME}/Code/My-Project/node_modules"
+}
+
+@test "config: extra sentinel sharing a built-in directory name is matched" {
+  # One find clause per directory name: the extra sentinel joins the built-in
+  # `target` sentinels instead of getting its own clause.
+  create_project "Code/Custom" "custom.marker" "target"
+  create_project "Code/Rust" "Cargo.toml" "target"
+  mkdir -p "${HOME}/Code/Plain/target"
+  write_config "[sentinels]
+extra = target custom.marker"
+  run_asimov --full-scan
+  assert_excluded "${HOME}/Code/Custom/target"
+  assert_excluded "${HOME}/Code/Rust/target"
+  refute_excluded "${HOME}/Code/Plain/target"
 }
 
 @test "config: glob sentinel from config does not allow shell injection" {
@@ -1034,4 +1103,197 @@ dirs = ${external}"
   run_asimov --dry-run "${HOME}/prune"
   [[ "$status" -eq 0 ]]
   [[ "$output" == *"Would exclude: ${HOME}/prune/app/node_modules"* ]]
+}
+
+@test "checks uncached candidates together and preserves mixed exclusion status" {
+  create_project "Code/already excluded" "package.json" "node_modules"
+  create_project "Code/new project" "package.json" "node_modules"
+  echo "${HOME}/Code/already excluded/node_modules" > "$ASIMOV_TEST_EXCLUSIONS"
+  log_tmutil_calls
+  run_asimov --no-cache --dry-run
+  [[ "$status" -eq 0 ]] || return 1
+  [[ "$output" == *"Would exclude: ${HOME}/Code/new project/node_modules"* ]] || return 1
+  [[ "$output" != *"Would exclude: ${HOME}/Code/already excluded/node_modules"* ]] || return 1
+  [[ "$(tmutil_calls isexcluded | wc -l | tr -d ' ')" -eq 1 ]] || return 1
+  [[ "$(count_exclusions)" -eq 1 ]]
+}
+
+@test "falls back to one check per path when the batched check fails" {
+  create_project "Code/already excluded" "package.json" "node_modules"
+  create_project "Code/new project" "package.json" "node_modules"
+  echo "${HOME}/Code/already excluded/node_modules" > "$ASIMOV_TEST_EXCLUSIONS"
+  # The batch answers for one path, then crashes; per-path checks still work.
+  ASIMOV_TEST_TMUTIL_ISEXCLUDED_LIMIT=1 run_asimov --no-cache --dry-run
+  [[ "$status" -eq 0 ]] || return 1
+  [[ "$output" == *"Would exclude: ${HOME}/Code/new project/node_modules"* ]] || return 1
+  [[ "$output" != *"Would exclude: ${HOME}/Code/already excluded/node_modules"* ]]
+}
+
+# =============================================================================
+# Application caches ([app_caches], data/app-caches.tsv)
+# =============================================================================
+
+# Create a directory under ~/Library/Application Support.
+create_app_support_dir() {
+  mkdir -p "${HOME}/Library/Application Support/$1"
+}
+
+enable_app_caches() {
+  write_config "[app_caches]
+enabled = true"
+}
+
+@test "app caches: not excluded by default" {
+  create_app_support_dir "Spotify/PersistentCache"
+  run_asimov
+  [[ "$status" -eq 0 ]]
+  refute_excluded "${HOME}/Library/Application Support/Spotify/PersistentCache"
+  [[ "$(count_exclusions)" -eq 0 ]]
+}
+
+@test "app caches: not excluded when explicitly disabled" {
+  create_app_support_dir "Spotify/PersistentCache"
+  write_config "[app_caches]
+enabled = false"
+  run_asimov
+  refute_excluded "${HOME}/Library/Application Support/Spotify/PersistentCache"
+}
+
+@test "app caches: excluded when enabled" {
+  create_app_support_dir "Spotify/PersistentCache"
+  enable_app_caches
+  run_asimov
+  assert_excluded "${HOME}/Library/Application Support/Spotify/PersistentCache"
+}
+
+@test "app caches: matches a named cache one level below Application Support" {
+  create_app_support_dir "discord/Cache"
+  create_app_support_dir "Code/CachedExtensionVSIXs"
+  enable_app_caches
+  run_asimov
+  assert_excluded "${HOME}/Library/Application Support/discord/Cache"
+  assert_excluded "${HOME}/Library/Application Support/Code/CachedExtensionVSIXs"
+}
+
+@test "app caches: matches Chromium caches two and three levels down" {
+  create_app_support_dir "Arc/User Data/Code Cache"
+  create_app_support_dir "Google/Chrome/component_crx_cache"
+  create_app_support_dir "Figma/DesktopProfile/v20/Code Cache"
+  enable_app_caches
+  run_asimov
+  assert_excluded "${HOME}/Library/Application Support/Arc/User Data/Code Cache"
+  assert_excluded "${HOME}/Library/Application Support/Google/Chrome/component_crx_cache"
+  assert_excluded "${HOME}/Library/Application Support/Figma/DesktopProfile/v20/Code Cache"
+}
+
+@test "app caches: a generic Cache deeper than one level is left alone" {
+  # Too generic a name to trust below the app folder itself.
+  create_app_support_dir "Notion/Partitions/notion/Cache"
+  create_app_support_dir "SomeApp/data/Cache"
+  enable_app_caches
+  run_asimov
+  refute_excluded "${HOME}/Library/Application Support/Notion/Partitions/notion/Cache"
+  refute_excluded "${HOME}/Library/Application Support/SomeApp/data/Cache"
+}
+
+@test "app caches: leaves non-cache directories alone" {
+  create_app_support_dir "Code/User"
+  create_app_support_dir "Google/Chrome/Default"
+  enable_app_caches
+  run_asimov
+  refute_excluded "${HOME}/Library/Application Support/Code/User"
+  refute_excluded "${HOME}/Library/Application Support/Google/Chrome/Default"
+}
+
+@test "app caches: matches all four Chromium shader caches" {
+  create_app_support_dir "Chromium/GraphiteDawnCache"
+  create_app_support_dir "Chromium/GrShaderCache"
+  create_app_support_dir "Chromium/ShaderCache"
+  create_app_support_dir "Chromium/DawnWebGPUCache"
+  enable_app_caches
+  run_asimov
+  assert_excluded "${HOME}/Library/Application Support/Chromium/GraphiteDawnCache"
+  assert_excluded "${HOME}/Library/Application Support/Chromium/GrShaderCache"
+  assert_excluded "${HOME}/Library/Application Support/Chromium/ShaderCache"
+  assert_excluded "${HOME}/Library/Application Support/Chromium/DawnWebGPUCache"
+}
+
+@test "app caches: matches on-device model stores for any Chromium browser" {
+  create_app_support_dir "Microsoft Edge/OptGuideOnDeviceModel"
+  create_app_support_dir "BraveSoftware/Brave-Browser/optimization_guide_model_store"
+  enable_app_caches
+  run_asimov
+  assert_excluded "${HOME}/Library/Application Support/Microsoft Edge/OptGuideOnDeviceModel"
+  assert_excluded "${HOME}/Library/Application Support/BraveSoftware/Brave-Browser/optimization_guide_model_store"
+}
+
+@test "app caches: excludes the service-worker CacheStorage and ScriptCache" {
+  create_app_support_dir "Asana/Service Worker/CacheStorage"
+  create_app_support_dir "Google/Chrome/Default/Service Worker/ScriptCache"
+  create_app_support_dir "Arc/User Data/Profile 3/Service Worker/CacheStorage"
+  enable_app_caches
+  run_asimov
+  assert_excluded "${HOME}/Library/Application Support/Asana/Service Worker/CacheStorage"
+  assert_excluded "${HOME}/Library/Application Support/Google/Chrome/Default/Service Worker/ScriptCache"
+  assert_excluded "${HOME}/Library/Application Support/Arc/User Data/Profile 3/Service Worker/CacheStorage"
+}
+
+@test "app caches: leaves the service-worker Database and its parent alone" {
+  # Database/ holds the worker registrations: losing it logs you out of web apps.
+  create_app_support_dir "Asana/Service Worker/CacheStorage"
+  create_app_support_dir "Asana/Service Worker/Database"
+  enable_app_caches
+  run_asimov
+  refute_excluded "${HOME}/Library/Application Support/Asana/Service Worker"
+  refute_excluded "${HOME}/Library/Application Support/Asana/Service Worker/Database"
+}
+
+@test "app caches: a cache matched at two depths is excluded once" {
+  create_app_support_dir "Foo/Caches/Code Cache"
+  enable_app_caches
+  run_asimov
+  assert_excluded "${HOME}/Library/Application Support/Foo/Caches"
+  [[ "$(count_exclusions)" -eq 1 ]]
+}
+
+@test "app caches: dry run excludes nothing" {
+  create_app_support_dir "Spotify/PersistentCache"
+  enable_app_caches
+  run_asimov --dry-run
+  [[ "$output" == *"Would exclude: ${HOME}/Library/Application Support/Spotify/PersistentCache"* ]]
+  [[ "$(count_exclusions)" -eq 0 ]]
+}
+
+@test "prune lists app caches still excluded once [app_caches] is off" {
+  create_app_support_dir "Spotify/PersistentCache"
+  create_app_support_dir "discord/Cache"
+  enable_app_caches
+  run_asimov
+  assert_excluded "${HOME}/Library/Application Support/Spotify/PersistentCache"
+
+  write_config "[app_caches]
+enabled = false"
+  run_asimov prune
+
+  [[ "$status" -eq 0 ]]
+  [[ "$output" == *"App caches still excluded (2)"* ]]
+  [[ "$output" == *"tmutil removeexclusion ${HOME}/Library/Application\\ Support/Spotify/PersistentCache"* ]]
+  # Read-only: the exclusions are still there.
+  assert_excluded "${HOME}/Library/Application Support/Spotify/PersistentCache"
+}
+
+@test "prune does not list app caches while [app_caches] is on" {
+  create_app_support_dir "Spotify/PersistentCache"
+  enable_app_caches
+  run_asimov
+  run_asimov prune
+  [[ "$status" -eq 0 ]]
+  [[ "$output" != *"App caches still excluded"* ]]
+}
+
+@test "prune does not list app-cache folders that were never excluded" {
+  create_app_support_dir "Spotify/PersistentCache"
+  run_asimov prune
+  [[ "$status" -eq 0 ]]
+  [[ "$output" != *"App caches still excluded"* ]]
 }

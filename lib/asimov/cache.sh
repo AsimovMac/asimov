@@ -19,9 +19,10 @@ ASIMOV_CACHE_WARNED=
 warn_unusable_cache() {
     [[ -n "$ASIMOV_CACHE_WARNED" ]] && return 0
     ASIMOV_CACHE_WARNED=1
-    printf '! %s is not %s — continuing without the cache.\n' "$1" "$2" >&2
-    printf '  This usually means a previous run as root left root-owned files behind.\n' >&2
-    printf '  To reset it:\n\n    rm -rf %s\n\n' "$ASIMOV_CACHE_DIR" >&2
+    msg_warn "$1 is not $2 — continuing without the cache."
+    msg_hint "This usually means a previous run as root left root-owned files behind."
+    msg_hint "To reset it:"
+    printf '\n    rm -rf %s\n\n' "$ASIMOV_CACHE_DIR" >&2
     return 0
 }
 
@@ -56,7 +57,7 @@ append_state() {
     return 0
 }
 
-# Create the cache directory, chown to console user when running as root.
+# Create the cache directory, chown to the target user when running as root.
 ensure_cache_dir() {
     if [[ ! -d "$ASIMOV_CACHE_DIR" ]]; then
         mkdir -p "$ASIMOV_CACHE_DIR" 2>/dev/null || {
@@ -65,17 +66,17 @@ ensure_cache_dir() {
         }
     fi
     if [[ "${EUID:-$(id -u)}" -eq 0 ]]; then
-        local console_user
-        console_user="$(stat -f '%Su' /dev/console 2>/dev/null || echo '')"
-        if [[ -n "$console_user" && "$console_user" != "root" ]]; then
+        local target_user
+        target_user="$(asimov_target_user)"
+        if [[ -n "$target_user" && "$target_user" != "root" ]]; then
             # Create the state files *before* the chown. Appending to an existing
             # file never changes its owner, so every write later in this root run
-            # lands in a file the console user can still read next time. Chowning
+            # lands in a file the target user can still read next time. Chowning
             # only the directory (as this did before) left root-owned files behind
             # that broke the following user run outright — issue #122.
             touch "$ASIMOV_EXCLUDED_STATE" "$ASIMOV_FAILED_STATE" \
-                  "$ASIMOV_MDFIND_SEEN" "$ASIMOV_PATH_CACHE" 2>/dev/null || true
-            chown -R "$console_user" "$ASIMOV_CACHE_DIR" 2>/dev/null || true
+                  "$ASIMOV_MDFIND_SEEN" "$ASIMOV_PATH_CACHE" "$ASIMOV_SPOTLIGHT_STATE" 2>/dev/null || true
+            chown -R "$target_user" "$ASIMOV_CACHE_DIR" 2>/dev/null || true
         fi
     fi
     return 0
@@ -168,10 +169,10 @@ finalize_path_cache() {
     fi
 
     if [[ "${EUID:-$(id -u)}" -eq 0 ]]; then
-        local console_user
-        console_user="$(stat -f '%Su' /dev/console 2>/dev/null || echo '')"
-        if [[ -n "$console_user" && "$console_user" != "root" ]]; then
-            chown "$console_user" "$ASIMOV_PATH_CACHE" 2>/dev/null || true
+        local target_user
+        target_user="$(asimov_target_user)"
+        if [[ -n "$target_user" && "$target_user" != "root" ]]; then
+            chown "$target_user" "$ASIMOV_PATH_CACHE" 2>/dev/null || true
         fi
     fi
 }
@@ -204,12 +205,56 @@ prune_path_cache() {
     echo "$dropped"
 }
 
+# Print the excluded-state paths that Time Machine hasn't stopped excluding.
+# A directory that was deleted and recreated, or whose exclusion was removed by
+# hand, is reported [Included] and left out, so it goes back through
+# exclude_paths_from_stdin (issue #139). [UNKNOWN] is kept: a scheduled run gets it
+# for everything inside privacy-protected folders such as ~/Documents.
+#
+# One batched `tmutil isexcluded` call covers every path: ~0.1s to start tmutil,
+# then well under 1ms per path, against ~0.1s per path for a call each. tmutil
+# prints symlinks resolved, so its lines are matched to paths by position. When
+# they don't line up (e.g. tmutil can't read exclusions at all), the state is
+# printed unchecked, as before. Not `-X`: its XML reports a missing path as not
+# excluded, losing [UNKNOWN].
+# Print the Time Machine status of each newline-separated path, one per line and
+# in the same order: "[Excluded", "[Included" or "[UNKNOWN". One batched
+# `tmutil isexcluded` call (xargs splits it only past the argument limit).
+# tmutil prints symlinks resolved, so lines are matched to paths by position,
+# never by path text. Prints nothing and returns 1 when the output does not
+# line up with the input, e.g. when tmutil cannot read exclusions at all.
+tmutil_statuses() {
+    local paths="$1" statuses
+    statuses="$(printf '%s\n' "$paths" | tr '\n' '\0' \
+        | xargs -0 tmutil isexcluded 2>/dev/null | grep '^\[' | cut -d ']' -f1 || true)"
+    [[ -n "$statuses" \
+        && "$(printf '%s\n' "$statuses" | wc -l)" -eq "$(printf '%s\n' "$paths" | wc -l)" ]] || return 1
+    printf '%s\n' "$statuses"
+}
+
+verified_excluded_state() {
+    local paths statuses
+    paths="$(grep -v '^$' "$ASIMOV_EXCLUDED_STATE" | sort -u || true)"
+    [[ -n "$paths" ]] || return 0
+    if ! statuses="$(tmutil_statuses "$paths")"; then
+        msg_warn "Could not check ${ASIMOV_EXCLUDED_STATE} with tmutil isexcluded — trusting it as is."
+        msg_hint "If this keeps happening, rebuild it with: asimov --no-read-cache"
+        printf '%s\n' "$paths"
+        return 0
+    fi
+    paste -d '\t' <(printf '%s\n' "$statuses") <(printf '%s\n' "$paths") \
+        | awk -F '\t' '$1 != "[Included" { sub(/^[^\t]*\t/, ""); print }'
+}
+
 # Build the cache of paths already excluded from Time Machine, in
 # $ASIMOV_EXCLUDED_CACHE. Merges the Spotlight index (what macOS reports) with
 # Asimov's own persistent state (written after each successful tmutil call).
 # The persistent state covers:
 #   - Interrupted runs (Ctrl+C before all tmutil calls complete)
 #   - Spotlight indexing delays (tmutil set the xattr but Spotlight hasn't indexed it)
+#   - Directories Spotlight never reports, such as ~/.cache and other dot-dirs
+# It is re-checked against Time Machine on every run that reads it
+# (verified_excluded_state).
 build_excluded_cache() {
     verbose_timing "Building excluded-path cache via Spotlight…"
     : > "$ASIMOV_EXCLUDED_CACHE"
@@ -229,7 +274,7 @@ build_excluded_cache() {
     if [[ -z "$ASIMOV_NO_READ_CACHE" ]] && { cache_readable "$ASIMOV_EXCLUDED_STATE" || cache_readable "$ASIMOV_FAILED_STATE"; }; then
         {
             cat "$ASIMOV_EXCLUDED_CACHE"
-            if cache_readable "$ASIMOV_EXCLUDED_STATE"; then cat "$ASIMOV_EXCLUDED_STATE"; fi
+            if cache_readable "$ASIMOV_EXCLUDED_STATE"; then verified_excluded_state; fi
             if cache_readable "$ASIMOV_FAILED_STATE"; then cat "$ASIMOV_FAILED_STATE"; fi
         } | sort -u > "${ASIMOV_EXCLUDED_CACHE}.merged"
         mv -f "${ASIMOV_EXCLUDED_CACHE}.merged" "$ASIMOV_EXCLUDED_CACHE"

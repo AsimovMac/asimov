@@ -134,6 +134,7 @@ If `mdfind` doesn't list your projects, the run isn't reaching them. The two usu
 asimov [--dry-run] [--verbose] [--quiet] [--stats] [--no-read-cache] [--no-write-cache] [--help] [--version] [directory]
 asimov prune  [--quiet]
 asimov doctor [--quiet]
+sudo asimov spotlight [--dry-run] [--remove]
 ```
 
 
@@ -164,6 +165,8 @@ They persist after the directory is deleted. To remove one:
 Asimov cache: 3 stale entries dropped.
 ```
 
+With [`[app_caches]`](#application-caches-opt-in) off, `prune` also lists the app-cache folders that are still excluded from an earlier run, with a `tmutil removeexclusion` command for each.
+
 `prune` is **read-only** with respect to Time Machine — it prints the removal command rather than running it, since these entries are system-wide and Asimov didn't create them. The only file it writes is its own cache.
 
 Worth knowing why the distinction exists: Time Machine has two kinds of exclusion.
@@ -175,25 +178,18 @@ Worth knowing why the distinction exists: Time Machine has two kinds of exclusio
 
 So Asimov's own exclusions clean themselves up. Only sticky entries, set by other tools or by hand, can outlive their directory — and nothing else surfaces them.
 
-Asimov keeps a cache under `~/.cache/asimov/` to speed up repeat runs.
-
-On cached runs, Spotlight finds new projects in indexed directories. Asimov checks
-folder counts for each scan root's visible immediate children. Directories
-already excluded from Time Machine are not probed or searched. If a child's count
-is zero or unavailable, Asimov searches that child with the full scan's sentinel and
-skip rules. Cached paths and known exclusions are pruned from this search.
-It never recursively searches the scan root itself on a cached run. Children with
-newlines in their names are skipped with a verbose warning.
-`--verbose` lists these Spotlight blind spots. This needs no configuration.
-An indexed child can still contain an unindexed directory deeper in its tree.
-Use `--no-read-cache` to find projects in those deeper gaps.
-Full scans also search hidden directories.
-
-The cache flags control reading and writing separately:
+Asimov keeps a cache under `~/.cache/asimov/` so repeat runs are near-instant. The two flags above control it on independent axes — reading and writing:
 
 - `--no-read-cache` — *"rebuild."* Ignores everything cached, re-scans the filesystem, and re-verifies every directory against Time Machine, then writes a fresh cache. **`--full-scan` is an alias.**
 - `--no-write-cache` — *"don't touch state."* Uses the fast cache to read, but persists nothing. Handy with `--dry-run`.
 - Both together = a fully stateless run that reads and writes nothing. **`--no-cache` is an alias for this.**
+
+A cached run finds new projects through Spotlight, which can miss some, such as dot-named directories like `.venv` ([#147](https://github.com/AsimovMac/asimov/issues/147)). To make every run a full scan, including the scheduled one, turn cache reads off in the [config file](#configuration). Each run then takes as long as a first run: about half a minute for a typical home folder, against under a second for a cached run. The cache is still written, so you can switch back at any time:
+
+```ini
+[cache]
+read = false                     # every run behaves as if --no-read-cache were passed
+```
 
 
 ### `asimov doctor`
@@ -233,6 +229,20 @@ Time Machine
 It covers five things: which `asimov` your shell actually runs, whether a schedule is installed and loaded, whether the cache is readable and writable by you, whether the config parses, and whether `tmutil` can read exclusions at all (it can't without Full Disk Access).
 
 `doctor` is **read-only** — it prints the fix rather than applying it — and it never executes another `asimov` binary it finds, reading versions out of the file instead. It exits `1` if it finds anything, so it's safe to use in a script.
+
+### `asimov spotlight`
+
+Excludes the dependency directories in Asimov's cache from Spotlight indexing, so `mdfind` and Spotlight search stop returning `node_modules` noise. It is independent of Time Machine exclusion: a directory can be excluded from either, both, or neither.
+
+```sh
+sudo asimov spotlight            # read the cache, update the Privacy list
+sudo asimov spotlight --dry-run  # preview; needs no sudo
+sudo asimov spotlight --remove   # undo only what Asimov added
+```
+
+Spotlight's Privacy list is a system plist that only root can read or write, which is why this is its own command: a scan never needs `sudo`, and the schedule never runs it. Run a scan first so the cache is current, then run `sudo asimov spotlight` whenever you want new directories picked up.
+
+Before writing, Asimov copies `VolumeConfiguration.plist` to `~/.cache/asimov/spotlight-VolumeConfiguration.plist.bak`, skips paths already in the list, and restarts Spotlight's metadata server (`mds`) only when something changed. Every path it adds is recorded, and `--remove` deletes exactly those entries and nothing you added yourself.
 
 ## Schedule
 
@@ -296,6 +306,33 @@ Global tool caches in your home directory (`~/.cache`, `~/.gradle/caches`, …) 
 enabled = true                   # exclude the built-in global caches
 extra   = ~/my-build-cache       # plus any paths you name (always excluded when they exist)
 extra   = ~/golang/pkg/mod       # e.g. a Go module cache under a custom GOPATH
+extra   = ~/Library/Application Support/Google/Chrome/*/Service Worker/CacheStorage
+```
+
+An `extra` path may contain `*`, `?` or `[...]`, so one line covers every Chrome profile. A glob does not cross a `/`. A path that exists exactly as written is always used as is, so a folder whose name contains `[` keeps working.
+
+### Application caches (opt-in)
+
+Electron apps (Slack, Discord, VS Code, Notion), Chromium browsers (Chrome, Edge, Brave, Arc) and Spotify keep large, re-downloadable caches in `~/Library/Application Support`. Time Machine backs that folder up. macOS excludes `~/Library/Caches`, but these apps do not use it. Opt in to exclude them:
+
+```ini
+[app_caches]
+enabled = true                   # off by default
+```
+
+The list is [`data/app-caches.tsv`](data/app-caches.tsv): HTTP, compiled-JS, GPU and shader caches, service-worker `CacheStorage` and `ScriptCache`, extension and component downloads, on-device browser models, crash dumps, and a few vendor caches such as `Spotify/PersistentCache`. It leaves out folders that hold data with no other copy: service-worker `Database` holds your web-app logins and stays backed up. A generic `Cache` folder is only matched directly inside an app folder.
+
+To back these folders up again, set `enabled = false` (or remove the section), then run `asimov prune`. Turning the setting off stops new exclusions but leaves the existing ones in place. `prune` lists every app-cache folder that is still excluded, with the command to undo each:
+
+```
+$ asimov prune
+
+App caches still excluded (1):
+  /Users/you/Library/Application Support/Spotify/PersistentCache
+
+[app_caches] is off, but a run with it on excluded these. To back them up again:
+
+  tmutil removeexclusion /Users/you/Library/Application\ Support/Spotify/PersistentCache
 ```
 
 ### Skip parts of your home directory

@@ -34,9 +34,10 @@ record_excluded_path() {
 # - Spotlight (mdfind) can be stale: recently excluded paths may not appear in the index.
 #   Without a guard, this causes re-excluding already-done paths (~11s each, wasted).
 # - Three-layer defense against wasted tmutil calls:
-#   1. Bulk grep against Spotlight + persistent state (instant, catches ~90%)
+#   1. Bulk grep against Spotlight + persistent state (instant, catches ~90%;
+#      the state is re-checked with one batched tmutil isexcluded call per run)
 #   2. Filter descendants of fixed dirs (instant, catches ~5%)
-#   3. tmutil isexcluded per-path guard (fast, catches remaining stale entries)
+#   3. batched tmutil isexcluded guard (catches remaining stale entries)
 exclude_paths_from_stdin() {
     local path
     local -a all_paths=()
@@ -55,13 +56,13 @@ exclude_paths_from_stdin() {
     local -a to_exclude=()
     local already_excluded=0
     if [[ -f "$ASIMOV_EXCLUDED_CACHE" ]]; then
-        local new_paths_str
-        new_paths_str="$(printf '%s\n' "${all_paths[@]}" | grep -Fxvf "$ASIMOV_EXCLUDED_CACHE" || true)"
-        if [[ -n "$new_paths_str" ]]; then
-            while IFS= read -r path; do
-                to_exclude+=("$path")
-            done <<< "$new_paths_str"
-        fi
+        # Process substitution, not a here-string: bash 5.1+ writes a here-string
+        # into a pipe that this same process reads only afterwards, which hangs
+        # forever when macOS hands out small pipe buffers (#138).
+        while IFS= read -r path; do
+            [[ -n "$path" ]] || continue
+            to_exclude+=("$path")
+        done < <(printf '%s\n' "${all_paths[@]}" | grep -Fxvf "$ASIMOV_EXCLUDED_CACHE" || true)
         already_excluded=$(( ${#all_paths[@]} - ${#to_exclude[@]} ))
         if [[ -n "$ASIMOV_VERBOSE" && $already_excluded -gt 0 ]]; then
             echo "- ${already_excluded} paths already excluded, skipping."
@@ -73,13 +74,15 @@ exclude_paths_from_stdin() {
 
     # Layer 2: Filter descendants of enabled built-in fixed dirs and configured
     # extra fixed dirs — they'll be excluded unconditionally later, so calling
-    # tmutil on them individually is wasted (~11s each).
+    # tmutil on them individually is wasted (~11s each). The extra dirs are the
+    # resolved list from cmd_scan: a prefix compare against an unexpanded glob
+    # would never match.
     local -a effective_fixed_dirs=()
     if [[ "$ASIMOV_CONFIG_FIXED_DIRS_ENABLED" == "true" ]]; then
         effective_fixed_dirs=("${ASIMOV_FIXED_DIRS[@]}")
     fi
     local configured_fixed_dir
-    for configured_fixed_dir in ${ASIMOV_CONFIG_EXTRA_FIXED_DIRS[@]+"${ASIMOV_CONFIG_EXTRA_FIXED_DIRS[@]}"}; do
+    for configured_fixed_dir in ${ASIMOV_RESOLVED_EXTRA_FIXED_DIRS[@]+"${ASIMOV_RESOLVED_EXTRA_FIXED_DIRS[@]}"}; do
         effective_fixed_dirs+=("$configured_fixed_dir")
     done
 
@@ -121,11 +124,26 @@ exclude_paths_from_stdin() {
     # of calling addexclusion and never persists state.
     verbose_timing "Excluding ${#to_exclude[@]} paths via tmutil…"
     [[ -z "$ASIMOV_DRY_RUN" && -z "$ASIMOV_NO_WRITE_CACHE" ]] && ensure_cache_dir
+    # Batch the read-only checks: starting tmutil once per path dominated a warm
+    # scan. Writes stay per path. If the batch output can't be trusted, fall back
+    # to one check per path, as before, never straight to addexclusion.
+    local -a statuses=()
+    local status_lines status
+    if status_lines="$(tmutil_statuses "$(printf '%s\n' "${to_exclude[@]}")")"; then
+        while IFS= read -r status; do statuses+=("$status"); done < <(printf '%s\n' "$status_lines")
+    fi
     local tmutil_i=0 skipped_already=0
     for path in "${to_exclude[@]}"; do
         tmutil_i=$((tmutil_i + 1))
+        if [[ ${#statuses[@]} -gt 0 ]]; then
+            status="${statuses[tmutil_i - 1]:-}"
+        elif tmutil isexcluded "$path" 2>/dev/null | grep -Fq '[Excluded]'; then
+            status='[Excluded'
+        else
+            status=''
+        fi
         # Ground-truth check: is this path actually already excluded?
-        if tmutil isexcluded "$path" 2>/dev/null | grep -Fq '[Excluded]'; then
+        if [[ "$status" == '[Excluded' ]]; then
             skipped_already=$((skipped_already + 1))
             # Persist so we skip it via the fast cache next time (not in dry-run / no-write)
             [[ -z "$ASIMOV_DRY_RUN" && -z "$ASIMOV_NO_WRITE_CACHE" ]] && append_state "$path" "$ASIMOV_EXCLUDED_STATE"
@@ -144,13 +162,13 @@ exclude_paths_from_stdin() {
         # "Error (-20)" / EINVAL. The common case is Go's module cache, which is
         # deliberately 0555. Check first: addexclusion costs ~11s even when it fails.
         if [[ ! -w "$path" ]]; then
-            echo "! ${path}: read-only, cannot be excluded — skipping." >&2
+            msg_warn "${path}: read-only, cannot be excluded — skipping."
             [[ -z "$ASIMOV_NO_WRITE_CACHE" ]] && append_state "$path" "$ASIMOV_FAILED_STATE"
             continue
         fi
         # tmutil prints its POSIXError dump to stdout, not stderr — silence both.
         if ! tmutil addexclusion "${path}" >/dev/null 2>&1; then
-            echo "! ${path}: failed to exclude (tmutil error), skipping." >&2
+            msg_warn "${path}: failed to exclude (tmutil error), skipping."
             # Persist failure so we skip this path on subsequent runs.
             # Use --no-read-cache to retry.
             [[ -z "$ASIMOV_NO_WRITE_CACHE" ]] && append_state "$path" "$ASIMOV_FAILED_STATE"
@@ -166,8 +184,45 @@ exclude_paths_from_stdin() {
     fi
 }
 
-# Feed a list of directories that exist to exclude_paths_from_stdin, under a
-# heading. Used for the two fixed-directory passes at the end of a scan.
+# Print the directories one fixed-dir entry stands for, one per line.
+#
+# An entry that exists exactly as written is used as is and never globbed, so a
+# path that happens to contain `[` keeps working. Only otherwise is an entry with
+# *, ? or [ read as a glob. A glob does not cross a slash.
+#
+# IFS is cleared for the expansion so a match containing a space ("Application
+# Support") is not split. bash 3.2 joins the elements of an unquoted array
+# expansion while IFS is empty, so IFS is restored before the matches are read.
+expand_fixed_dir() {
+    local pattern="$1"
+
+    if [[ -e "$pattern" ]]; then
+        [[ -d "$pattern" ]] && printf '%s\n' "$pattern"
+        return 0
+    fi
+    [[ "$pattern" == *[*?[]* ]] || return 0
+
+    local nullglob_was_set=false saved_ifs="$IFS" match
+    local -a matches=()
+    shopt -q nullglob && nullglob_was_set=true
+    shopt -s nullglob
+    IFS=''
+    # shellcheck disable=SC2206  # deliberate: globbing with splitting disabled
+    matches=($pattern)
+    IFS="$saved_ifs"
+    [[ "$nullglob_was_set" == false ]] && shopt -u nullglob
+
+    for match in ${matches[@]+"${matches[@]}"}; do
+        [[ -d "$match" ]] && printf '%s\n' "$match"
+    done
+    return 0
+}
+
+# Feed the directories a list of fixed-dir entries stands for to
+# exclude_paths_from_stdin, under a heading. Used for the fixed-directory passes
+# at the end of a scan. Globs at several depths can match a directory and
+# something inside it, so nested paths are dropped first: an exclusion is
+# recursive, and each redundant tmutil call costs ~11s.
 exclude_existing_dirs() {
     local heading="$1"
     shift
@@ -176,10 +231,8 @@ exclude_existing_dirs() {
     [[ -z "$ASIMOV_QUIET" ]] && printf '\n%s%s%s\n' \
         "$ASIMOV_COLOR_INFO" "$heading" "$ASIMOV_COLOR_RESET"
 
-    local dir
-    for dir in "$@"; do
-        if [[ -d "$dir" ]]; then
-            echo "$dir"
-        fi
-    done | exclude_paths_from_stdin
+    local entry
+    for entry in "$@"; do
+        expand_fixed_dir "$entry"
+    done | sort -u | dedup_nested_paths | exclude_paths_from_stdin
 }

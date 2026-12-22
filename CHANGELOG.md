@@ -8,25 +8,64 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 
 ### Added
 
+- `asimov spotlight`: exclude the cached dependency directories from Spotlight indexing by
+  updating the Privacy list. Needs `sudo` and is never run by the schedule. `--dry-run`
+  previews without root; `--remove` undoes only what Asimov added. The plist is backed up
+  before each write, and `mds` restarts only when the list changed. Thanks @nickv2002
+  ([#70](https://github.com/AsimovMac/asimov/issues/70),
+  [#120](https://github.com/AsimovMac/asimov/pull/120)).
 - `[scan] dirs` config key: an exhaustive list of scan roots, unlike `[scan] extra` which
   adds to home. Home is scanned only if you list it yourself, so you can scan just
   `~/Code` instead of all of home
   ([#129](https://github.com/AsimovMac/asimov/issues/129)).
+- `[cache] read = false` config key: every run, the scheduled one included, does a full
+  scan as if `--no-read-cache` were passed. A cached run's Spotlight top-up misses some
+  new projects, such as dot-named directories
+  ([#147](https://github.com/AsimovMac/asimov/issues/147)).
+- `asimov doctor` reports a `[cache] read` value other than `true` or `false`.
+- `[fixed_dirs] extra` accepts globs (`*`, `?`, `[...]`), so one line covers every
+  browser profile: `~/Library/Application Support/Google/Chrome/*/Service Worker/CacheStorage`
+  ([#146](https://github.com/AsimovMac/asimov/issues/146)).
+- `[app_caches] enabled = true` config key: exclude the caches that Electron apps,
+  Chromium browsers and Spotify keep in `~/Library/Application Support`, such as HTTP,
+  GPU and service-worker caches. Off by default. The list lives in `data/app-caches.tsv`
+  ([#109](https://github.com/AsimovMac/asimov/pull/109),
+  [#110](https://github.com/AsimovMac/asimov/pull/110),
+  [#146](https://github.com/AsimovMac/asimov/issues/146)).
+- `asimov prune` lists app-cache folders that are still excluded once `[app_caches]` is
+  off, with the `tmutil removeexclusion` command for each.
+- `asimov doctor` accepts the `[app_caches]` section and reports an `enabled` value other
+  than `true` or `false`.
 
 ### Changed
 
+- Full scans start one process per matching directory instead of one per sentinel, so a
+  folder named `target`, `build` or `bin` is checked once. About 2x faster on a synthetic
+  home with 200 projects.
+- Errors and warnings now start with a marker (red `✗`, yellow `⚠`), and their colours follow
+  whether stderr is a terminal, not stdout. The message text is unchanged.
+- **Upgrade note:** a `[fixed_dirs] extra` path with `*`, `?` or `[` that does not exist as
+  written is now read as a pattern. A path that exists exactly as written is used as is.
+
 ### Fixed
 
-- Cached runs now search scan roots and immediate children that Spotlight does not
-  index, so new dependency directories there do not need a full scan. Hidden
-  children and directories already excluded from Time Machine are skipped, even
-  when Spotlight counts fail. Children with newlines in their names are skipped
-  with a verbose warning. Large exclusion indexes do not exceed find's argument
-  limit, and filesystem search failures stop the run with an error.
-
+- A run could hang forever when macOS handed out small pipe buffers: a here-string carrying
+  every new path was written into a pipe the same process only read afterwards. Thanks
+  @dyankov91 for the diagnosis ([#138](https://github.com/AsimovMac/asimov/issues/138)).
+- `asimov doctor` now flags a schedule that runs as root from `/Library/LaunchDaemons`
+  (`sudo brew services start asimov`) and prints the steps to move it to your user
+  ([#145](https://github.com/AsimovMac/asimov/issues/145)).
+- `asimov doctor` now recognizes the scheduled launch agent created by modern Homebrew services
+  (`sh.brew.asimov`), which was previously reported as "not scheduled". Plists defining their binary
+  under `ProgramArguments` instead of `Program` are also now handled properly ([#134](https://github.com/AsimovMac/asimov/issues/134)).
+- The remote installer could miss an already-loaded schedule and skip unloading it, because
+  `grep -q` in a pipe can make the pipe fail under `pipefail`.
 - Sentinel matches nested under directories configured with `[fixed_dirs] extra` are now
   skipped, avoiding redundant per-directory Time Machine exclusions before the configured
   parent directory is excluded ([#132](https://github.com/AsimovMac/asimov/issues/132)).
+- A directory that is deleted and recreated (`rm -rf node_modules && npm install`) is
+  excluded again on the next run, instead of staying in backups until `--no-read-cache`
+  ([#139](https://github.com/AsimovMac/asimov/issues/139)).
 
 ### Removed
 
