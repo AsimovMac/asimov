@@ -1487,7 +1487,9 @@ enabled = false"
 }
 
 @test "marker files respect skip paths and are not followed through symlinks" {
-  write_config "[skip_paths]
+  write_config "[markers]
+enabled = true
+[skip_paths]
 extra = ~/Music"
   create_tagged_dir "${HOME}/Library/cache"
   create_tagged_dir "${HOME}/Music/cache"
@@ -1508,4 +1510,50 @@ extra = ~/Music"
   [[ "$output" == *"Would exclude: ${HOME}/Code/cache"* ]] || return 1
   [[ "$output" == *"Would exclude: ${HOME}/exports"* ]] || return 1
   [[ "$(count_exclusions)" -eq 0 ]]
+}
+
+@test "a new install uses marker files, and keeps doing so" {
+  mkdir -p "${HOME}/Code/export" "${HOME}/Code/later"
+  touch "${HOME}/Code/export/.nobackup"
+
+  run_asimov
+  [[ "$status" -eq 0 ]] || return 1
+  assert_excluded "${HOME}/Code/export" || return 1
+  grep -q '^enabled = true' "${HOME}/.config/asimov/config" || return 1
+
+  touch "${HOME}/Code/later/.nobackup"
+  run_asimov --full-scan
+  assert_excluded "${HOME}/Code/later"
+}
+
+@test "an upgrade without a config file does not start using marker files" {
+  mkdir -p "${HOME}/.cache/asimov" "${HOME}/Code/export"
+  touch "${HOME}/Code/export/.nobackup"
+
+  run_asimov
+  [[ "$status" -eq 0 ]] || return 1
+  refute_excluded "${HOME}/Code/export" || return 1
+  [[ ! -e "${HOME}/.config/asimov/config" ]]
+}
+
+@test "an existing config file is not changed and marker files stay off" {
+  write_config "[scan]
+extra = ${HOME}/Code"
+  mkdir -p "${HOME}/Code/export"
+  touch "${HOME}/Code/export/.nobackup"
+  local before
+  before="$(cat "${HOME}/.config/asimov/config")"
+
+  run_asimov
+  refute_excluded "${HOME}/Code/export" || return 1
+  [[ "$(cat "${HOME}/.config/asimov/config")" == "$before" ]]
+}
+
+@test "a dry run on a new install shows marked folders but writes no config" {
+  mkdir -p "${HOME}/Code/export"
+  touch "${HOME}/Code/export/.nobackup"
+
+  run_asimov --dry-run
+  [[ "$output" == *"Would exclude: ${HOME}/Code/export"* ]] || return 1
+  [[ ! -e "${HOME}/.config" ]]
 }

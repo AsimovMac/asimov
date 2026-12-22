@@ -64,6 +64,7 @@ cmd_scan() {
         exit 1
     fi
 
+    apply_new_install_defaults
     load_data
     resolve_scan_dirs
 

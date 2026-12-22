@@ -897,6 +897,8 @@ require_non_root() {
 # =============================================================================
 
 @test "cached run excludes marked folders that Spotlight reports" {
+  write_config "[markers]
+enabled = true"
   write_path_cache
   ASIMOV_TEST_MDFIND_SENTINEL_RESULTS="${TEST_TEMP_DIR}/.mdfind_sentinel_results"
   export ASIMOV_TEST_MDFIND_SENTINEL_RESULTS

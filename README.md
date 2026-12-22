@@ -74,7 +74,7 @@ Asimov pairs each dependency directory with a **sentinel** config file. A folder
 
 This means Asimov never touches a folder that just happens to share a common name. Safe to run anywhere in your home directory.
 
-A folder can also ask to be left out itself, with a [marker file](#marker-files) inside it: a `CACHEDIR.TAG` that tools such as mypy, ruff, pytest, uv and Cargo write into their caches, or a `.nobackup` you create.
+A folder can also ask to be left out itself, with a [marker file](#marker-files) inside it (on for new installs): a `CACHEDIR.TAG` that tools such as mypy, ruff, pytest, uv and Cargo write into their caches, or a `.nobackup` you create.
 
 **Supported ecosystems (30+ patterns)**
 
@@ -327,7 +327,7 @@ disabled = vendor Gemfile        # stop excluding Ruby's vendor/ directories
 
 ### Marker files
 
-Asimov excludes any folder that contains one of these files, whatever the folder is called:
+With marker files on, Asimov excludes any folder that contains one of these files, whatever the folder is called:
 
 - **`CACHEDIR.TAG`**: written by the tool that owns the cache. It counts only when it starts with the signature from the [Cache Directory Tagging Specification](https://bford.info/cachedir/).
 - **`.nobackup`**: created by you, for one-off folders such as exports or VM images. Its content does not matter.
@@ -338,12 +338,14 @@ touch ~/exports/.nobackup && asimov --full-scan
 
 A cached run finds a new `CACHEDIR.TAG` through Spotlight, but only a full scan finds `.nobackup` files and anything under a hidden folder such as `.mypy_cache`. A marker directly in your home folder or in a scan root is ignored, because it would exclude everything.
 
-To back a folder up again, delete the marker, run `tmutil removeexclusion <folder>`, then `asimov --full-scan`. To ignore marker files altogether:
+The first run of a new install turns this on, by creating `~/.config/asimov/config` with the lines below. If you upgraded from an older version, or wrote your own config file first, it is off until you add them. Set it to `false` to ignore marker files:
 
 ```ini
 [markers]
-enabled = false                  # on by default
+enabled = true
 ```
+
+To back a folder up again, delete the marker, run `tmutil removeexclusion <folder>`, then `asimov --full-scan`.
 
 ### AI agent worktrees
 

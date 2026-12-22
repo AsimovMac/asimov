@@ -139,7 +139,7 @@ ASIMOV_MARKER_NAMES=(CACHEDIR.TAG .nobackup)
 # scan root is ignored: it would exclude everything.
 build_find_marker_params() {
     find_parameters_marker=()
-    [[ "$ASIMOV_CONFIG_MARKERS_ENABLED" == "false" ]] && return 0
+    [[ "$ASIMOV_CONFIG_MARKERS_ENABLED" == "true" ]] || return 0
 
     local name root
     local -a names=() not_in_root=()
