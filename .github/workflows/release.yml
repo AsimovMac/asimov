@@ -6,10 +6,10 @@ on:
       - 'v*'
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
+  test:
     runs-on: macos-15
 
     steps:
@@ -20,6 +20,16 @@ jobs:
 
       - name: Run tests and linting
         run: make check
+
+  # Separate job, so the tests never run with the write token.
+  release:
+    needs: test
+    runs-on: macos-15
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v4
 
       - name: Create release
         env:
