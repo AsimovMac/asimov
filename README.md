@@ -277,7 +277,7 @@ launchctl print     gui/$(id -u)/com.stevegrunwell.asimov   # "Could not find se
 To start a stopped schedule again:
 
 ```sh
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.stevegrunwell.asimov.plist   # curl install
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.stevegrunwell.asimov.plist   # curl or source install
 make install                                                                             # source install, from the clone
 ```
 
