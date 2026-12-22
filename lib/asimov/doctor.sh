@@ -280,6 +280,17 @@ doctor_check_cache() {
     else
         doctor_ok "cache is readable, no scan recorded yet"
     fi
+
+    # A scheduled run is denied folders this terminal can reach, so what it could
+    # not exclude is only visible in the state it left behind (#140).
+    local failed
+    failed="$(failed_paths writable)"
+    if [[ -n "$failed" ]]; then
+        doctor_problem "the last run could not exclude these directories:"
+        while IFS= read -r file; do doctor_fix "$file"; done < <(printf '%s\n' "$failed")
+        doctor_fix "A scheduled run cannot reach Desktop, Documents, Downloads or media folders."
+        doctor_fix "Run 'asimov' once from a terminal with Full Disk Access."
+    fi
     return 0
 }
 

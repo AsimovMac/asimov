@@ -230,7 +230,7 @@ Time Machine
 3 problems found.
 ```
 
-It covers five things: which `asimov` your shell actually runs, whether a schedule is installed and loaded, whether the cache is readable and writable by you, whether the config parses, and whether `tmutil` can read exclusions at all (it can't without Full Disk Access).
+It covers five things: which `asimov` your shell actually runs, whether a schedule is installed and loaded, whether the cache is readable and writable by you and the last run left directories it could not exclude, whether the config parses, and whether `tmutil` can read exclusions at all (it can't without Full Disk Access).
 
 `doctor` is **read-only** — it prints the fix rather than applying it — and it never executes another `asimov` binary it finds, reading versions out of the file instead. It exits `1` if it finds anything, so it's safe to use in a script.
 
@@ -278,6 +278,16 @@ To start a stopped schedule again:
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.stevegrunwell.asimov.plist   # curl install
 make install                                                                             # source install, from the clone
 ```
+
+### Folders a scheduled run cannot reach
+
+macOS privacy protection blocks a launchd job from `~/Desktop`, `~/Documents`, `~/Downloads` and the media libraries in `~/Music`, `~/Pictures` and `~/Movies`. A scheduled run cannot exclude projects there by itself. Run Asimov once from a terminal that has Full Disk Access (System Settings → Privacy & Security → Full Disk Access):
+
+```sh
+asimov
+```
+
+An exclusion sticks to the folder, so later scheduled runs do not need access to it. Run `asimov` again after you add a project there, or delete and recreate a dependency folder. `asimov doctor` lists the directories that the last run found but could not exclude. It cannot list projects that a scheduled run never found.
 
 ## Configuration
 
