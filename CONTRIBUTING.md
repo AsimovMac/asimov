@@ -163,7 +163,7 @@ because no single module is a complete program.
 
 Version = SemVer: new feature → **minor**, bug fix → **patch**. Pre-releases: `make release-beta` (GitHub pre-release; Homebrew ignores it). Details below.
 
-`main` is protected: signed commits + PR required + every CI check must pass (`shellcheck`, and the tests on `macos-15` and `macos-26` with both system and Homebrew bash). The flow below respects all of that.
+`main` is protected: signed commits + PR required + `shellcheck` and the `macos-15` tests (system and Homebrew bash) must pass. The `macos-26` tests also run but do not block a merge, because GitHub often has no macOS 26 runner free. The flow below respects all of that.
 
 ### One-time setup
 
