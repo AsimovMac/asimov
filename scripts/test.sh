@@ -17,6 +17,7 @@ readonly TEST_FILES=(
     tests/doctor.bats
     tests/data.bats
     tests/format.bats
+    tests/install.bats
     tests/plist.bats
     tests/spotlight.bats
 )

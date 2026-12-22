@@ -2,11 +2,16 @@
 #
 # Mock launchctl for the Asimov test suite.
 #
-# Only the subcommands `asimov doctor` uses are implemented. The set of loaded
+# Only `list` is implemented; other subcommands succeed and do nothing. The set of loaded
 # labels comes from ASIMOV_TEST_LAUNCHCTL_LOADED (space-separated); anything
 # else is reported as not loaded, exactly as the real launchctl does.
 
 set -eu
+
+# Record calls so installer tests can assert on them.
+if [[ -n "${ASIMOV_TEST_LAUNCHCTL_LOG:-}" ]]; then
+    printf '%s\n' "$*" >> "$ASIMOV_TEST_LAUNCHCTL_LOG"
+fi
 
 case "${1:-}" in
     list)

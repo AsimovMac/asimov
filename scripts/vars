@@ -10,3 +10,4 @@ LIBEXEC="${PREFIX}/libexec/asimov"
 SHARE="${PREFIX}/share/asimov"
 
 PLIST="com.stevegrunwell.asimov.plist"
+PLIST_FILE="${HOME}/Library/LaunchAgents/${PLIST}"
