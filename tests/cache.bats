@@ -309,6 +309,18 @@ extra = ~/Private/Skip"
   [[ "$output" != *"Would exclude:"* ]]
 }
 
+@test "blind spot: a newline deeper inside one cannot exclude another folder" {
+  write_path_cache
+  mkdir -p "${HOME}/Documents/sub"
+  create_project "Private/x"$'\n'"${HOME}/Documents"$'\n'"y" "package.json" "node_modules"
+  create_project "Private/app" "package.json" "node_modules"
+  blind_spots "Private"
+  run_asimov
+  [[ "$status" -eq 0 ]] || return 1
+  assert_excluded "${HOME}/Private/app/node_modules" || return 1
+  [[ "$(count_exclusions)" -eq 1 ]]
+}
+
 @test "blind spot: more than 100 subfolder names, with quotes in them" {
   write_path_cache
   local i

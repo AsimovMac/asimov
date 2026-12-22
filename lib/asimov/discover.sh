@@ -121,6 +121,9 @@ discover_new_paths_via_mdfind() {
     local candidate mdfind_checked=0 mdfind_matched=0
     local -a markers=()
     while IFS= read -r candidate; do
+        # The tail of a path with a newline in it.
+        [[ "$candidate" == /* ]] || continue
+
         # Skip paths under ASIMOV_SKIP_PATHS
         local skip=false
         local skip_dir

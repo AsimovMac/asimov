@@ -749,6 +749,49 @@ extra = .custom-deps *.x'; touch ${pwned}; '"
 }
 
 # =============================================================================
+# Newlines in folder names: they must never name another folder
+# =============================================================================
+
+@test "a newline in a folder name cannot exclude another folder" {
+  local evil="Code/x"$'\n'"${HOME}/Documents"$'\n'"y"
+  mkdir -p "${HOME}/Documents"
+  create_project "$evil" "package.json" "node_modules"
+  create_project "Code/app" "package.json" "node_modules"
+  run_asimov
+  [[ "$status" -eq 0 ]] || return 1
+  refute_excluded "${HOME}/Documents" || return 1
+  refute_cached "${HOME}/Documents" || return 1
+  assert_excluded "${HOME}/Code/app/node_modules" || return 1
+  [[ "$(count_exclusions)" -eq 1 ]]
+}
+
+@test "a newline above a marker file cannot exclude another folder" {
+  local evil="${HOME}/Code/x"$'\n'"${HOME}/Documents"$'\n'"y"
+  mkdir -p "${HOME}/Documents" "${evil}/export"
+  touch "${evil}/export/.nobackup" "${evil}/.nobackup"
+  run_asimov
+  [[ "$status" -eq 0 ]] || return 1
+  [[ "$(count_exclusions)" -eq 0 ]]
+}
+
+@test "a newline in a folder matched by a fixed-dir glob cannot exclude another folder" {
+  # ~/caches/*/* matches "caches/x<newline>/tmp": its second line is /tmp.
+  mkdir -p "${HOME}/caches/x"$'\n'"/tmp"
+  write_config "[fixed_dirs]
+extra = ~/caches/*/*"
+  run_asimov
+  [[ "$status" -eq 0 ]] || return 1
+  [[ "$(count_exclusions)" -eq 0 ]]
+}
+
+@test "a directory argument with a newline is refused" {
+  mkdir -p "${HOME}/x"$'\n'"y"
+  run_asimov "${HOME}/x"$'\n'"y"
+  [[ "$status" -eq 1 ]] || return 1
+  [[ "$output" == *"newline"* ]]
+}
+
+# =============================================================================
 # [scan] extra — scan directories beyond home
 # =============================================================================
 

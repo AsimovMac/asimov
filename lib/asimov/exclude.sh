@@ -214,7 +214,8 @@ expand_fixed_dir() {
     [[ "$nullglob_was_set" == false ]] && shopt -u nullglob
 
     for match in ${matches[@]+"${matches[@]}"}; do
-        [[ -d "$match" ]] && printf '%s\n' "$match"
+        # The output is line-based, so a name with a newline cannot go in.
+        [[ -d "$match" && "$match" != *$'\n'* ]] && printf '%s\n' "$match"
     done
     return 0
 }

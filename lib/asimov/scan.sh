@@ -18,6 +18,10 @@ resolve_scan_dirs() {
             msg_error "asimov: not a directory: ${ASIMOV_SCAN_DIR}"
             exit 1
         fi
+        if [[ "$ASIMOV_SCAN_DIR" == *$'\n'* ]]; then
+            msg_error "asimov: a directory with a newline in its path is not supported"
+            exit 1
+        fi
         ASIMOV_SCAN_DIRS=("$ASIMOV_SCAN_DIR")
         return 0
     fi
@@ -82,8 +86,11 @@ prune_nested_scan_dirs() {
 # Already-excluded paths are NOT pruned here — they are filtered cheaply via grep in
 # exclude_paths_from_stdin instead, avoiding the O(dirs × prune_count) performance trap.
 # Result is stored in global find_parameters_skip.
+#
+# A name with a newline is pruned first: the output of find is read one path per
+# line, so `x<newline>/Users/me/Documents<newline>y` would name another folder.
 build_find_skip_params() {
-    find_parameters_skip=()
+    find_parameters_skip=( -not \( -name $'*\n*' -prune \) )
     local skip_dir
     for skip_dir in "${ASIMOV_SKIP_PATHS[@]}"; do
         find_parameters_skip+=( -not \( -path "${skip_dir}" -prune \) )
