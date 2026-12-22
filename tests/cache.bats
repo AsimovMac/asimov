@@ -726,6 +726,58 @@ read = true"
   [[ "$output" == *"Using cached paths"* ]]
 }
 
+@test "--full-scan of one directory leaves the home cache and other state alone" {
+  create_project "Code/app" "package.json" "node_modules"
+  create_project "Other/app" "Cargo.toml" "target"
+  run_asimov
+  local cache="${HOME}/.cache/asimov"
+  printf '%s\n' "${HOME}/Code/app/node_modules" "${HOME}/Other/app/target" > "${cache}/failed"
+  printf '#checked %s\n' "$(date +%s)" > "${cache}/blind_spots"
+  local before
+  before="$(cat "${cache}/paths" "${cache}/blind_spots")"
+  recreate_dir "${HOME}/Code/app/node_modules"
+  create_project "Code/new" "package.json" "node_modules"
+
+  run_asimov --full-scan "${HOME}/Code"
+  [[ "$status" -eq 0 ]] || return 1
+  assert_excluded "${HOME}/Code/app/node_modules" || return 1
+  assert_excluded "${HOME}/Code/new/node_modules" || return 1
+  [[ "$(cat "${cache}/paths" "${cache}/blind_spots")" == "$before" ]] || return 1
+
+  # What is known about the scanned directory is renewed, the rest is kept.
+  refute_failed "${HOME}/Code/app/node_modules" || return 1
+  assert_failed "${HOME}/Other/app/target" || return 1
+  [[ "$(sort "${cache}/excluded" | grep .)" == "$(sort "$ASIMOV_TEST_EXCLUSIONS")" ]]
+}
+
+@test "a first run on one directory does not pass for a scan of home" {
+  create_project "Code/app" "package.json" "node_modules"
+  create_project "Other/app" "Cargo.toml" "target"
+  run_asimov "${HOME}/Code"
+  assert_excluded "${HOME}/Code/app/node_modules" || return 1
+  refute_excluded "${HOME}/Other/app/target" || return 1
+  [[ ! -e "${HOME}/.cache/asimov/paths" ]] || return 1
+  # The exclusion itself is remembered.
+  grep -Fxq "${HOME}/Code/app/node_modules" "${HOME}/.cache/asimov/excluded" || return 1
+
+  run_asimov
+  [[ "$output" == *"Scanning for dependency"* ]] || return 1
+  assert_excluded "${HOME}/Other/app/target"
+}
+
+@test "a cached run on one directory does not change the home cache" {
+  write_path_cache
+  create_project "Code/new" "package.json" "node_modules"
+  export ASIMOV_TEST_MDFIND_SENTINEL_RESULTS="${TEST_TEMP_DIR}/.mdfind_sentinel_results"
+  echo "${HOME}/Code/new/node_modules" > "$ASIMOV_TEST_MDFIND_SENTINEL_RESULTS"
+  run_asimov "${HOME}/Code"
+  assert_excluded "${HOME}/Code/new/node_modules" || return 1
+  refute_cached "${HOME}/Code/new/node_modules" || return 1
+
+  run_asimov
+  assert_cached "${HOME}/Code/new/node_modules"
+}
+
 # =============================================================================
 # Excluded state (issue #139)
 #

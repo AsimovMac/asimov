@@ -188,8 +188,9 @@ discover_new_paths_via_mdfind() {
 
     # Persist all checked candidates so they're skipped on the next cached run.
     # Prevents re-checking 1000+ no-sentinel candidates every time.
-    # No-op for dry-run/no-cache (no persistent state should be written).
-    if [[ -z "$ASIMOV_DRY_RUN" && -z "$ASIMOV_NO_WRITE_CACHE" ]]; then
+    # No-op for dry-run/no-cache (no persistent state should be written), and with a
+    # directory argument: its matches are not cached, so they must not count as seen.
+    if [[ -z "$ASIMOV_SCAN_DIR" && -z "$ASIMOV_DRY_RUN" && -z "$ASIMOV_NO_WRITE_CACHE" ]]; then
         ensure_cache_dir
         if cache_writable "$ASIMOV_MDFIND_SEEN"; then
             # Markers are left out: a file whose content can change must be read again.

@@ -57,6 +57,17 @@ parse_args() {
     fi
 }
 
+# Drop directory $1 and everything in it from the excluded and failed state, so a
+# full scan of only that directory checks it again and leaves the rest known.
+forget_state_under() {
+    local state kept
+    for state in "$ASIMOV_EXCLUDED_STATE" "$ASIMOV_FAILED_STATE"; do
+        [[ -f "$state" ]] && cache_readable "$state" && cache_writable "$state" || continue
+        kept="$(dir="${1%/}/" LC_ALL=C awk 'index($0 "/", ENVIRON["dir"]) != 1' "$state")"
+        printf '%s\n' "$kept" > "$state"
+    done
+}
+
 # The default command: find dependency directories and exclude them.
 cmd_scan() {
     if [[ ! -d "$ASIMOV_ROOT" ]]; then
@@ -72,7 +83,10 @@ cmd_scan() {
     # clear the append-only state so the rebuilt cache reflects only this run's results.
     # When not writing (--no-cache / --no-write-cache), leave every cache file untouched.
     # (The paths cache is truncated separately by init_path_cache before the full scan.)
-    if [[ -n "$ASIMOV_NO_READ_CACHE" && -z "$ASIMOV_NO_WRITE_CACHE" ]]; then
+    # With a directory argument, only what is known about that directory is cleared.
+    if [[ -n "$ASIMOV_NO_READ_CACHE" && -z "$ASIMOV_NO_WRITE_CACHE" && -n "$ASIMOV_SCAN_DIR" ]]; then
+        [[ -n "$ASIMOV_DRY_RUN" ]] || forget_state_under "${ASIMOV_SCAN_DIRS[0]}"
+    elif [[ -n "$ASIMOV_NO_READ_CACHE" && -z "$ASIMOV_NO_WRITE_CACHE" ]]; then
         rm -f "$ASIMOV_EXCLUDED_STATE" "$ASIMOV_FAILED_STATE" "$ASIMOV_MDFIND_SEEN" \
               "$ASIMOV_BLIND_SPOTS" 2>/dev/null || true
     fi
@@ -156,12 +170,15 @@ scan_from_cache() {
     exclude_paths_from_stdin < "$deduped"
     rm -f "$deduped"
 
-    # Update cache: append new discoveries to existing cache, then sort/dedup/prune
-    while IFS= read -r path; do
-        append_path_to_cache "$path"
-    done < "$new_paths"
-    finalize_path_cache
-    verbose_timing "Cache finalized"
+    # Update cache: append new discoveries to existing cache, then sort/dedup/prune.
+    # Not with a directory argument, see scan_full.
+    if [[ -z "$ASIMOV_SCAN_DIR" ]]; then
+        while IFS= read -r path; do
+            append_path_to_cache "$path"
+        done < "$new_paths"
+        finalize_path_cache
+        verbose_timing "Cache finalized"
+    fi
 
     rm -f "$cached_valid" "$new_paths"
 }
@@ -188,7 +205,9 @@ scan_full() {
     # The tee'd branch is only safe when the cache is actually writable: a failing
     # tee takes the whole pipeline down under pipefail. Fall back to the plain
     # pipeline otherwise, so an unusable cache costs speed, not the run (#122).
-    if [[ -z "$ASIMOV_DRY_RUN" && -z "$ASIMOV_NO_WRITE_CACHE" ]] \
+    # A run with a directory argument leaves the path cache alone: a plain run takes
+    # that file as proof that the whole home folder was scanned.
+    if [[ -z "$ASIMOV_SCAN_DIR" && -z "$ASIMOV_DRY_RUN" && -z "$ASIMOV_NO_WRITE_CACHE" ]] \
         && { ensure_cache_dir; cache_writable "$ASIMOV_PATH_CACHE"; }; then
         init_path_cache
         { find -H "${ASIMOV_SCAN_DIRS[@]}" \( "${find_parameters_skip[@]}" \) \( -false "${find_parameters_vendor[@]}" \) \
