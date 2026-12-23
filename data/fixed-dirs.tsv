@@ -8,25 +8,64 @@
 #   tool    the tool that owns the cache, lowercase
 #   note    free text, optional
 #
+# Only list widely used tools. A niche or small folder belongs in `[fixed_dirs] extra` in the
+# config of the people who have it.
+# Only list what can be downloaded or built again. Never list databases or virtual machines.
+#
 # Blank lines and lines starting with # are ignored.
 
 # path	tool	note
+.android/avd	android	emulators
 .bun/install/cache	bun	package cache
 .cache	xdg	XDG cache directory
 .cargo/git	cargo	git dependencies
 .cargo/registry	cargo	crate downloads and sources
+.cocoapods/repos	cocoapods	clones of the spec repos
+.conda/pkgs	conda	package cache, environments are elsewhere
+.cursor/extensions	cursor	editor extensions
+.docker/scout/sbom	docker	Scout analysis cache
 .gradle/caches	gradle	download cache
+.gradle/jdks	gradle	downloaded JDKs
 .gradle/wrapper	gradle	wrapper distributions
+.julia/artifacts	julia	downloaded binaries
+.julia/compiled	julia	precompiled packages
+.julia/packages	julia	downloaded packages
+.konan	kotlin	Kotlin/Native compiler and dependencies
 .kube/cache	kubernetes	API cache
 .kube/http-cache	kubernetes	HTTP cache
+.local/share/claude/versions	claude-code	downloaded versions
+.local/share/cursor-agent/versions	cursor-agent	downloaded versions
+.local/share/mise/installs	mise	installed tool versions
+.local/share/uv/python	uv	Python versions
 .m2/repository	maven	local repository
+.minikube/cache	minikube	images and binaries
 .npm/_cacache	npm	content-addressable cache
+.npm/_npx	npm	packages that npx runs
 .nuget/packages	nuget	global packages
+.nvm/versions	nvm	Node.js versions
 .ollama/models	ollama	downloaded models
 .pub-cache/git	dart	git dependencies
 .pub-cache/hosted	dart	downloaded packages
+.pyenv/versions	pyenv	Python versions
 .rustup/toolchains	rustup	installed toolchains
+.sbt/boot	sbt	downloaded sbt and Scala versions
+.terraform.d/plugin-cache	terraform	provider plugins
 .vagrant.d/boxes	vagrant	base box images
+.vscode/extensions	vscode	editor extensions
+.yarn/berry/cache	yarn	global package cache
 Library/Android/sdk	android	SDK components
+Library/Arduino15/packages	arduino	board packages and toolchains
+Library/Developer/CoreSimulator/Devices	xcode	simulators
+Library/Developer/Xcode/DerivedData	xcode	build output of every project
+Library/Developer/Xcode/DocumentationCache	xcode	downloaded documentation
+Library/Developer/Xcode/iOS DeviceSupport	xcode	symbols, copied from the device again
+Library/Developer/Xcode/tvOS DeviceSupport	xcode	symbols, copied from the device again
+Library/Developer/Xcode/visionOS DeviceSupport	xcode	symbols, copied from the device again
+Library/Developer/Xcode/watchOS DeviceSupport	xcode	symbols, copied from the device again
+Library/Unity/cache	unity	downloaded packages
 Library/pnpm/store	pnpm	macOS default store
+anaconda3/pkgs	conda	package cache, environments are elsewhere
+fvm/versions	fvm	Flutter SDK versions
 go/pkg/mod	go	module cache (0555 inside; exclude as a whole)
+miniconda3/pkgs	conda	package cache, environments are elsewhere
+miniforge3/pkgs	conda	package cache, environments are elsewhere

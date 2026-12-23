@@ -15,8 +15,20 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 - `[app_caches] enabled = true` also excludes the speech models that VoiceInk, MacWhisper
   and apps built on FluidAudio download. Your recordings and transcripts stay in your backups
   ([#166](https://github.com/AsimovMac/asimov/issues/166)).
+- More opt-in global caches: Xcode `DerivedData` and device symbols, conda packages, Yarn, npx,
+  CocoaPods, Julia, Kotlin/Native, Gradle JDKs, sbt, Flutter versions of FVM, Terraform plugins,
+  minikube, Docker Scout, Arduino, Unity, and the downloaded versions of Claude Code and Cursor
+  Agent. If you already set `[fixed_dirs] enabled = true`, the next run excludes them.
+- `[app_caches] enabled = true` also excludes the videos of the aerial wallpapers, the language
+  servers of Zed, the media cache of Adobe video apps and downloaded Electron updates.
 
 ### Changed
+
+- **Upgrade note:** `[fixed_dirs] enabled = true` now also excludes iPhone simulators, Android
+  emulators, the extensions of VS Code and Cursor, and the versions that nvm, pyenv, mise and uv
+  installed. You can download these again, but data inside simulators and emulators, your list of
+  extensions and your global packages are no longer in new backups. To keep them, leave out
+  `enabled = true` and name the folders you want with `extra`.
 
 ### Fixed
 
