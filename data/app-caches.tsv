@@ -89,3 +89,12 @@ Library/Application Support/Arc/SidebarItemsFaviconCache	favicon cache
 Library/Application Support/Arc/ArchiveItemsFaviconCache	favicon cache
 Library/Application Support/Arc/ArchiveSnapshotCache	snapshot cache
 Library/Application Support/Arc/BoostsImageCache	image cache
+
+# Speech and language models that an app downloads. Never list a whole app folder: the
+# recordings and transcripts next to the models have no other copy. Leave out folders where
+# people are told to put their own models (Handy, LM Studio).
+Library/Application Support/FluidAudio/Models	speech models, shared by several dictation apps
+Library/Application Support/MacWhisper/[Mm]odels	MacWhisper speech models
+Library/Application Support/com.prakashjoshipax.VoiceInk/TranscribeCpp	VoiceInk speech models
+Library/Application Support/com.prakashjoshipax.VoiceInk/VoiceInkRefine*	VoiceInk language models
+Library/Application Support/com.prakashjoshipax.VoiceInk/WhisperModels	VoiceInk speech models

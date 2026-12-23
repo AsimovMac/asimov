@@ -429,7 +429,7 @@ Electron apps (Slack, Discord, VS Code, Notion), Chromium browsers (Chrome, Edge
 enabled = true                   # off by default
 ```
 
-The list is [`data/app-caches.tsv`](data/app-caches.tsv): HTTP, compiled-JS, GPU and shader caches, service-worker `CacheStorage` and `ScriptCache`, extension and component downloads, on-device browser models, crash dumps, and a few vendor caches such as `Spotify/PersistentCache`. It leaves out folders that hold data with no other copy: service-worker `Database` holds your web-app logins and stays backed up. A generic `Cache` folder is only matched directly inside an app folder.
+The list is [`data/app-caches.tsv`](data/app-caches.tsv): HTTP, compiled-JS, GPU and shader caches, service-worker `CacheStorage` and `ScriptCache`, extension and component downloads, on-device browser models, crash dumps, the speech models of VoiceInk and MacWhisper, and a few vendor caches such as `Spotify/PersistentCache`. It leaves out folders that hold data with no other copy: service-worker `Database` holds your web-app logins and stays backed up, and so do your recordings and transcripts. A generic `Cache` folder is only matched directly inside an app folder.
 
 To back these folders up again, set `enabled = false` (or remove the section), then run `asimov prune`. Turning the setting off stops new exclusions but leaves the existing ones in place. `prune` lists every app-cache folder that is still excluded, with the command to undo each:
 

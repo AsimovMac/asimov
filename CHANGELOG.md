@@ -12,6 +12,9 @@ This project adheres to [Semantic Versioning](http://semver.org/).
   set `[fixed_dirs] enabled = true`, the next run excludes them. The README shows how to add the
   model folders of LM Studio and oMLX. Thanks @N-Silbernagel
   ([#166](https://github.com/AsimovMac/asimov/issues/166)).
+- `[app_caches] enabled = true` also excludes the speech models that VoiceInk, MacWhisper
+  and apps built on FluidAudio download. Your recordings and transcripts stay in your backups
+  ([#166](https://github.com/AsimovMac/asimov/issues/166)).
 
 ### Changed
 
