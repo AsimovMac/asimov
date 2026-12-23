@@ -100,7 +100,7 @@ A folder can also ask to be left out itself, with a [marker file](#marker-files)
 | **R**                       | `renv`                                                                                                                           |
 | **DevOps / IaC**            | `.terraform`, `.terragrunt-cache`, `.vagrant`, `.direnv`, `cdk.out`                                                              |
 | **Game dev**                | `.godot`                                                                                                                         |
-| **Global caches** (opt-in)  | `~/.cache`, `~/.gradle/caches`, `~/.m2/repository`, `~/.npm/_cacache`, `~/.nuget/packages`, `~/.kube/cache`, `~/go/pkg/mod`, `~/.vagrant.d/boxes`, `~/.rustup/toolchains`, `~/.cargo/registry`, `~/.cargo/git`, `~/.pub-cache/hosted`, `~/.pub-cache/git`, `~/Library/pnpm/store`, `~/.bun/install/cache`, `~/Library/Android/sdk` |
+| **Global caches** (opt-in)  | `~/.cache`, `~/.gradle/caches`, `~/.m2/repository`, `~/.npm/_cacache`, `~/.nuget/packages`, `~/.kube/cache`, `~/go/pkg/mod`, `~/.vagrant.d/boxes`, `~/.rustup/toolchains`, `~/.cargo/registry`, `~/.cargo/git`, `~/.pub-cache/hosted`, `~/.pub-cache/git`, `~/Library/pnpm/store`, `~/.bun/install/cache`, `~/Library/Android/sdk`, `~/.ollama/models` |
 
 **Don't see your tool?** You can teach Asimov your own directory + sentinel pairs in a couple of lines — no need to wait for a release. See [Add your own patterns](#add-your-own-patterns).
 
@@ -408,6 +408,14 @@ enabled = true                   # exclude the built-in global caches
 extra   = ~/my-build-cache       # plus any paths you name (always excluded when they exist)
 extra   = ~/golang/pkg/mod       # e.g. a Go module cache under a custom GOPATH
 extra   = ~/Library/Application Support/Google/Chrome/*/Service Worker/CacheStorage
+```
+
+Models that Ollama and Hugging Face download are part of the built-in list (`~/.ollama/models` and `~/.cache`). LM Studio and oMLX are not, because you can also keep models you made yourself in their folders. If you can download everything in there again, add them:
+
+```ini
+[fixed_dirs]
+extra = ~/.lmstudio/models
+extra = ~/.omlx/models
 ```
 
 An `extra` path may contain `*`, `?` or `[...]`, so one line covers every Chrome profile. A glob does not cross a `/`. A path that exists exactly as written is always used as is, so a folder whose name contains `[` keeps working.

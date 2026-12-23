@@ -8,6 +8,11 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 
 ### Added
 
+- Ollama models (`~/.ollama/models`) are now one of the opt-in global caches. If you already
+  set `[fixed_dirs] enabled = true`, the next run excludes them. The README shows how to add the
+  model folders of LM Studio and oMLX. Thanks @N-Silbernagel
+  ([#166](https://github.com/AsimovMac/asimov/issues/166)).
+
 ### Changed
 
 ### Fixed

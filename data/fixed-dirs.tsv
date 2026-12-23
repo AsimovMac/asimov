@@ -22,6 +22,7 @@
 .m2/repository	maven	local repository
 .npm/_cacache	npm	content-addressable cache
 .nuget/packages	nuget	global packages
+.ollama/models	ollama	downloaded models
 .pub-cache/git	dart	git dependencies
 .pub-cache/hosted	dart	downloaded packages
 .rustup/toolchains	rustup	installed toolchains
