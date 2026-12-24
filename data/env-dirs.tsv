@@ -39,6 +39,8 @@ NVM_DIR	versions	nvm
 OLLAMA_MODELS	.	ollama
 PIP_CACHE_DIR	.	pip
 PNPM_HOME	store	pnpm
+PREK_HOME	.	prek
+PRE_COMMIT_HOME	.	pre-commit
 PUB_CACHE	git	dart
 PUB_CACHE	hosted	dart
 PYENV_ROOT	versions	pyenv
