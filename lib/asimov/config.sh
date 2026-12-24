@@ -26,6 +26,8 @@ load_config() {
     ASIMOV_CONFIG_SCAN_DIRS=()
     ASIMOV_CONFIG_SCAN_DIRS_ONLY=()
     ASIMOV_CONFIG_EXTRA_SKIP_PATHS=()
+    ASIMOV_CONFIG_EXTRA_HOOK_TOOLS=()
+    ASIMOV_CONFIG_DISABLED_HOOK_TOOLS=()
     ASIMOV_CONFIG_PROBLEMS=()
 
     [[ -f "$ASIMOV_CONFIG_FILE" ]] || return 0
@@ -40,7 +42,7 @@ load_config() {
         if [[ "$line" =~ ^\[([a-z_]+)\]$ ]]; then
             section="${BASH_REMATCH[1]}"
             case "$section" in
-                app_caches|cache|fixed_dirs|markers|scan|sentinels|skip_paths) ;;
+                app_caches|cache|fixed_dirs|hooks|markers|scan|sentinels|skip_paths) ;;
                 *)
                     ASIMOV_CONFIG_PROBLEMS+=("unknown section [${section}] in ${ASIMOV_CONFIG_FILE}")
                     # Its keys are the same fault, so they are not reported again.
@@ -59,6 +61,12 @@ load_config() {
                 app_caches:enabled|cache:read|fixed_dirs:enabled|markers:enabled)
                     [[ "$value" == "true" || "$value" == "false" ]] || \
                         ASIMOV_CONFIG_PROBLEMS+=("[${section}] ${key} must be true or false, not '${value}', in ${ASIMOV_CONFIG_FILE}")
+                    ;;
+                hooks:extra|hooks:disabled)
+                    if ! is_hook_tool "$value"; then
+                        ASIMOV_CONFIG_PROBLEMS+=("[hooks] ${key} needs one command name, not '${value}', in ${ASIMOV_CONFIG_FILE}")
+                        continue
+                    fi
                     ;;
                 sentinels:extra|sentinels:disabled)
                     if ! is_sentinel_pair "$value"; then
@@ -84,6 +92,12 @@ load_config() {
                 fixed_dirs:extra)
                     value="${value/#\~/$ASIMOV_ROOT}"
                     ASIMOV_CONFIG_EXTRA_FIXED_DIRS+=("$value")
+                    ;;
+                hooks:extra)
+                    ASIMOV_CONFIG_EXTRA_HOOK_TOOLS+=("$value")
+                    ;;
+                hooks:disabled)
+                    ASIMOV_CONFIG_DISABLED_HOOK_TOOLS+=("$value")
                     ;;
                 markers:enabled)
                     ASIMOV_CONFIG_MARKERS_ENABLED="$value"

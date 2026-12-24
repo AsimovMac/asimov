@@ -77,7 +77,7 @@ unset asimov_prefix
 
 # Preflight: report every missing module at once, by name, rather than dying on
 # the first `source`.
-for asimov_module in bootstrap config data cache scan discover exclude report prune doctor list spotlight main; do
+for asimov_module in bootstrap config data cache scan discover exclude report prune doctor list spotlight hooks main; do
     [[ -r "${ASIMOV_LIB}/${asimov_module}.sh" ]] && continue
     echo "asimov: missing module: ${ASIMOV_LIB}/${asimov_module}.sh" >&2
     asimov_missing=1
@@ -119,6 +119,8 @@ source "${ASIMOV_LIB}/doctor.sh"
 source "${ASIMOV_LIB}/list.sh"
 # shellcheck source=lib/asimov/spotlight.sh
 source "${ASIMOV_LIB}/spotlight.sh"
+# shellcheck source=lib/asimov/hooks.sh
+source "${ASIMOV_LIB}/hooks.sh"
 # shellcheck source=lib/asimov/main.sh
 source "${ASIMOV_LIB}/main.sh"
 

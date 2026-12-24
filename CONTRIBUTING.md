@@ -65,7 +65,8 @@ This is the most common type of contribution, and it needs no bash: sentinels li
 
 1. **Add a row** to [`data/sentinels.tsv`](data/sentinels.tsv) — one per pattern, fields separated by a **tab**.
 2. **Run `make check`**. You do not write a test: one test reads the file and tries every row, with and without its sentinel. When a row fails, the output names it.
-3. **Add a changelog entry** under the `[Unreleased]` section in [`CHANGELOG.md`](CHANGELOG.md).
+3. **New ecosystem?** Add the command that creates the folder to [`data/hook-tools.tsv`](data/hook-tools.tsv). A test fails when an ecosystem has none.
+4. **Add a changelog entry** under the `[Unreleased]` section in [`CHANGELOG.md`](CHANGELOG.md).
 
 **Example sentinel row** (`dir`, `sentinel`, `ecosystem`, `note`):
 
@@ -125,17 +126,20 @@ lib/asimov/
   report.sh             # Usage, size formatting, run summary
   prune.sh              # The prune subcommand
   doctor.sh             # The doctor subcommand
+  hooks.sh              # The hooks subcommand and its shell code
   main.sh               # Argument parsing and dispatch
 data/
   sentinels.tsv         # Directory + sentinel pairs
   fixed-dirs.tsv        # Global tool caches, always excluded
   skip-paths.tsv        # Directories never descended into
+  hook-tools.tsv        # Commands after which the shell hook checks a project
 tests/
   sentinels.bats        # One test that tries every row of sentinels.tsv
   behavior.bats         # Tests for edge cases and general behavior
   cache.bats            # Tests for the path cache
   doctor.bats           # Tests for the doctor subcommand
   format.bats           # Unit tests for format_size_kb()
+  hooks.bats            # Tests for the hooks subcommand (fish tests need fish)
   install.bats          # Tests for the installers and the uninstaller
   list.bats             # Tests for the list subcommand
   plist.bats            # Tests for the LaunchAgent plist

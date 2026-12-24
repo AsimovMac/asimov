@@ -9,6 +9,7 @@ print_usage() {
     printf '       asimov prune [--quiet]\n'
     printf '       asimov doctor [--quiet]\n'
     printf '       asimov spotlight [--dry-run] [--remove]\n'
+    printf '       asimov hooks [init <shell> | run [<folder>...]]\n'
     printf '\n'
     printf 'Exclude dependencies, caches and build files from Time Machine backups.\n'
     printf '\n'
@@ -26,6 +27,8 @@ print_usage() {
     printf '  spotlight          Exclude cached dependency directories from Spotlight.\n'
     printf '                     Needs sudo: run it yourself, the schedule never does.\n'
     printf '                     --remove undoes only what Asimov added\n'
+    printf '  hooks              Check a project right after commands such as npm install.\n'
+    printf '                     Run it without arguments to see how to turn that on\n'
     printf '\n'
     printf 'Options:\n'
     printf '  --dry-run          Print what would be excluded without changing Time Machine\n'
@@ -53,6 +56,41 @@ print_usage() {
     printf '\n'
     printf '  [app_caches]\n'
     printf '  enabled = true\n'
+}
+
+print_hooks_usage() {
+    cat <<'USAGE'
+Usage: asimov hooks init <zsh|bash|fish>
+       asimov hooks run [<folder>...] [--dry-run] [--quiet]
+
+Check a project in the background right after a command that can create dependency
+folders, such as npm install, instead of waiting for the next scheduled run.
+
+To turn it on, add the line for your shell yourself and open a new terminal.
+Asimov does not edit these files. To turn it off, remove the line.
+
+  zsh, in ~/.zshrc:
+    eval "$(asimov hooks init zsh)"
+
+  bash, in ~/.bashrc (~/.bash_profile for Terminal on macOS):
+    eval "$(asimov hooks init bash)"
+
+  fish, in ~/.config/fish/config.fish:
+    asimov hooks init fish | source
+
+Actions:
+  init <shell>       Print the code for the shell. It changes nothing by itself
+  run                Check the project in the current folder now: its git repository,
+                     or the folder itself outside git. This is what the shell calls.
+                     Editors and scripts can name one or more folders
+
+To add or leave out commands, use the config file (~/.config/asimov/config), then
+open a new terminal:
+
+  [hooks]
+  extra    = mytool
+  disabled = make
+USAGE
 }
 
 # Format a size in KB as human-readable string (e.g. 1.2G, 500M, 42K).
