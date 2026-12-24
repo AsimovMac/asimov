@@ -128,6 +128,8 @@ data/
   fixed-dirs.tsv        # Global tool caches, always excluded
   skip-paths.tsv        # Directories never descended into
   hook-tools.tsv        # Commands after which the shell hook checks a project
+plugins/asimov/         # Plugin for coding agents. Raise its version when you change its hooks
+.claude-plugin/         # Lists the plugin, so agents can install it from this repository
 tests/
   sentinels.bats        # One test that tries every row of sentinels.tsv
   behavior.bats         # Tests for edge cases and general behavior

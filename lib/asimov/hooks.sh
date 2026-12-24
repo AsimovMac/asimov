@@ -6,6 +6,8 @@
 #
 #   hooks init SHELL   print the shell code. Asimov never edits a shell's own files.
 #   hooks run          check the project around the current folder. That code calls it.
+#   hooks agent-run    check the projects a coding agent works in. The plugin in
+#                      plugins/asimov calls it after every shell command of the agent.
 
 ASIMOV_HOOK_TOOLS=()
 
@@ -166,13 +168,15 @@ hook_project() {
     printf '%s\n' "$project"
 }
 
-# Find and exclude the dependency folders of project $1. Always with find: Spotlight
-# is behind right after an install, and never returns folders such as .venv.
+# Find and exclude the dependency folders of project $1, at most $2 levels deep when
+# that is given. Always with find: Spotlight is behind right after an install, and
+# never returns folders such as .venv.
 #
 # State files are only appended to, so this can run next to a scheduled scan.
 check_hook_project() {
-    local found statuses
-    found="$({ find -H "$1" \( "${find_parameters_skip[@]}" \) \( -false "${find_parameters_vendor[@]}" \) \
+    local found statuses depth=()
+    [[ -z "${2:-}" ]] || depth=(-maxdepth "$2")
+    found="$({ find -H "$1" ${depth[@]+"${depth[@]}"} \( "${find_parameters_skip[@]}" \) \( -false "${find_parameters_vendor[@]}" \) \
         || true; } | sort -u | dedup_nested_paths)"
     [[ -n "$found" ]] || return 0
 
@@ -207,6 +211,35 @@ take_hook_lock() {
     ( set -C; printf '%s\n' "$$" > "$1" ) 2>/dev/null
 }
 
+# check_hook_project, with one check per project at a time. A second one asks the
+# first to look again and leaves.
+check_hook_project_once() {
+    if [[ -n "$ASIMOV_DRY_RUN" || -n "$ASIMOV_NO_WRITE_CACHE" ]]; then
+        check_hook_project "$@"
+        return
+    fi
+
+    ensure_cache_dir
+    local lock
+    lock="${ASIMOV_CACHE_DIR}/hook-$(printf '%s' "$1" | cksum | tr ' ' '-')"
+    if [[ -w "$ASIMOV_CACHE_DIR" ]]; then
+        if ! take_hook_lock "$lock"; then
+            : > "${lock}.again"
+            [[ -n "$ASIMOV_QUIET" ]] || msg_hint "Another run is checking this project. It will look again."
+            return 0
+        fi
+        # The EXIT trap removes it when this run is stopped halfway.
+        ASIMOV_HOOK_LOCK="$lock"
+    fi
+    while :; do
+        rm -f "${lock}.again"
+        check_hook_project "$@"
+        [[ -e "${lock}.again" ]] || break
+    done
+    rm -f "$ASIMOV_HOOK_LOCK"
+    ASIMOV_HOOK_LOCK=""
+}
+
 cmd_hooks_run() {
     load_data
     resolve_scan_dirs
@@ -221,29 +254,167 @@ cmd_hooks_run() {
     apply_new_install_defaults
     build_find_skip_params
     build_find_vendor_params
+    check_hook_project_once "$project"
 
-    if [[ -n "$ASIMOV_DRY_RUN" || -n "$ASIMOV_NO_WRITE_CACHE" ]]; then
-        check_hook_project "$project"
-    else
-        # One check per project at a time. A second one asks the first to look again
-        # and leaves.
-        ensure_cache_dir
-        local lock
-        lock="${ASIMOV_CACHE_DIR}/hook-$(printf '%s' "$project" | cksum | tr ' ' '-')"
-        if [[ -w "$ASIMOV_CACHE_DIR" ]]; then
-            if ! take_hook_lock "$lock"; then
-                : > "${lock}.again"
-                [[ -n "$ASIMOV_QUIET" ]] || msg_hint "Another run is checking this project. It will look again."
-                return 0
-            fi
-            ASIMOV_HOOK_LOCK="$lock"
+    [[ -n "$ASIMOV_QUIET" ]] || print_exclusion_summary
+    return 0
+}
+
+# Print the folders of every worktree of the git repository at $1, the main one first.
+# Reads git's own files: git may be missing, or refuse a folder of another owner.
+git_worktrees() {
+    local git_dir="$1/.git" common file dir
+    if [[ -f "$git_dir" ]]; then
+        IFS= read -r git_dir < "$git_dir" || [[ -n "$git_dir" ]] || return 0
+        git_dir="${git_dir#gitdir: }"
+        [[ "$git_dir" == /* ]] || git_dir="$1/${git_dir}"
+    fi
+    common="$git_dir"
+    if [[ -f "${git_dir}/commondir" ]]; then
+        IFS= read -r common < "${git_dir}/commondir" || true
+        [[ "$common" == /* ]] || common="${git_dir}/${common}"
+    fi
+    common="$(absolute_dir "$common")"
+
+    [[ "$common" != */.git ]] || printf '%s\n' "${common%/.git}"
+    for file in "$common"/worktrees/*/gitdir; do
+        [[ -f "$file" ]] || continue
+        IFS= read -r dir < "$file" || true
+        [[ "$dir" == /* ]] || dir="${file%/*}/${dir}"
+        printf '%s\n' "${dir%/.git}"
+    done
+}
+
+# Add the project around folder $1 to ASIMOV_AGENT_PROJECTS, with every worktree of
+# its repository: an agent often works in one that it does not tell us about.
+#
+# Outside git a folder counts only when $2 is set, and goes to ASIMOV_AGENT_FOLDERS.
+add_agent_projects() {
+    local dir project worktree known
+    dir="$(absolute_dir "$1")"
+    project="$(hook_project "$dir")"
+    [[ -n "$project" ]] || return 0
+    if [[ ! -e "${project}/.git" ]]; then
+        [[ -z "${2:-}" ]] || ASIMOV_AGENT_FOLDERS+=("$project")
+        return 0
+    fi
+
+    while IFS= read -r worktree; do
+        if [[ "$worktree" != "$project" ]]; then
+            [[ -d "$worktree" ]] || continue
+            worktree="$(absolute_dir "$worktree")"
+            worktree="$(hook_project "$worktree")"
+            # Without .git it is a stale entry, whose folder now is something else.
+            [[ -n "$worktree" && -e "${worktree}/.git" ]] || continue
         fi
-        while :; do
-            rm -f "${lock}.again"
-            check_hook_project "$project"
-            [[ -e "${lock}.again" ]] || break
+        # The check of a project covers everything inside it.
+        for known in ${ASIMOV_AGENT_PROJECTS[@]+"${ASIMOV_AGENT_PROJECTS[@]}"}; do
+            [[ "${worktree}/" == "${known}"/* ]] && continue 2
+        done
+        ASIMOV_AGENT_PROJECTS+=("$worktree")
+    done < <(git_worktrees "$project"; printf '%s\n' "$project")
+}
+
+# Print the value at key path $2 of the JSON file $1, or nothing. Of an array it is
+# the number of items.
+json_value() {
+    /usr/bin/plutil -extract "$2" raw -o - "$1" 2>/dev/null || true
+}
+
+# Work out from hook event $1, a JSON file, which projects to check.
+#
+# The command itself is not judged: an agent runs scripts that install things, and
+# long command lines that no regex can follow. It is only searched for names of
+# existing files and folders, because `cd ../other && npm i` works in a project
+# that the agent does not report.
+find_agent_projects() {
+    ASIMOV_AGENT_PROJECTS=()
+    ASIMOV_AGENT_FOLDERS=()
+
+    # Cursor leaves cwd empty and names the open folders instead.
+    local cwds=() dir count i
+    dir="$(json_value "$1" cwd)"
+    if [[ "$dir" == /* ]]; then
+        cwds=("$dir")
+    else
+        count="$(json_value "$1" workspace_roots)"
+        [[ "$count" =~ ^[0-9]+$ ]] || count=0
+        for (( i = 0; i < count && i < 20; i++ )); do
+            dir="$(json_value "$1" "workspace_roots.${i}")"
+            [[ "$dir" != /* ]] || cwds+=("$dir")
         done
     fi
+    for dir in ${cwds[@]+"${cwds[@]}"}; do
+        add_agent_projects "$dir" cwd
+    done
+
+    # At most 500 words: a command can carry a whole file in a heredoc.
+    local word path base seen=$'\n'
+    while IFS= read -r word; do
+        # shellcheck disable=SC2088  # the text of the command, nothing to expand
+        case "$word" in
+            '') continue ;;
+            /*) set -- "$word" ;;
+            '~'|'~/'*) set -- "${ASIMOV_ROOT}${word#\~}" ;;
+            *)
+                set --
+                for base in ${cwds[@]+"${cwds[@]}"}; do set -- "$@" "${base}/${word}"; done
+                ;;
+        esac
+        for path in "$@"; do
+            [[ -e "$path" ]] || continue
+            [[ -d "$path" ]] || path="${path%/*}"
+            [[ "$seen" != *$'\n'"$path"$'\n'* ]] || continue
+            seen="${seen}${path}"$'\n'
+            add_agent_projects "${path:-/}"
+        done
+    done < <(json_value "$1" tool_input.command \
+        | LC_ALL=C tr -s '[:space:]"'"'"'\\;&|()<>=:$,`' '\n' | LC_ALL=C awk '!seen[$0]++ && ++n <= 500')
+}
+
+# Start agent-run again in the background with event $1, and return at once. Codex
+# and Cursor wait for a hook, and Codex kills its hooks when it exits, so the check
+# gets a process group of its own.
+detach_agent_run() {
+    (
+        set -m
+        # Opened here, because this run deletes the file when it exits.
+        exec 3< "$1"
+        ASIMOV_HOOKS_DETACHED=1 "$BASH" "$ASIMOV_SELF" hooks agent-run --quiet \
+            ${ASIMOV_NO_WRITE_CACHE:+--no-write-cache} <&3 3<&- >/dev/null 2>&1 &
+    )
+}
+
+cmd_hooks_agent_run() {
+    if [[ -t 0 ]]; then
+        msg_error "asimov hooks agent-run: reads a hook event from a coding agent on stdin"
+        msg_hint "To check the current project yourself, run 'asimov hooks run'."
+        return 1
+    fi
+    local event="${ASIMOV_TMP}/event"
+    cat > "$event"
+    if [[ -z "$ASIMOV_DRY_RUN" && -z "${ASIMOV_HOOKS_DETACHED:-}" ]]; then
+        detach_agent_run "$event"
+        return 0
+    fi
+
+    load_data
+    resolve_scan_dirs
+    find_agent_projects "$event"
+    [[ $(( ${#ASIMOV_AGENT_PROJECTS[@]} + ${#ASIMOV_AGENT_FOLDERS[@]} )) -gt 0 ]] || return 0
+
+    apply_new_install_defaults
+    build_find_skip_params
+    build_find_vendor_params
+    local dir
+    for dir in ${ASIMOV_AGENT_PROJECTS[@]+"${ASIMOV_AGENT_PROJECTS[@]}"}; do
+        check_hook_project_once "$dir"
+    done
+    # Two levels only: this runs after every command, and a folder that is no
+    # repository can hold all of your projects.
+    for dir in ${ASIMOV_AGENT_FOLDERS[@]+"${ASIMOV_AGENT_FOLDERS[@]}"}; do
+        check_hook_project_once "$dir" 2
+    done
 
     [[ -n "$ASIMOV_QUIET" ]] || print_exclusion_summary
     return 0
@@ -253,5 +424,6 @@ cmd_hooks() {
     case "$ASIMOV_HOOKS_ACTION" in
         init) cmd_hooks_init ;;
         run)  cmd_hooks_run ;;
+        agent-run) cmd_hooks_agent_run ;;
     esac
 }

@@ -369,3 +369,166 @@ STUB
   [[ "$status" -eq 0 ]]
   assert_only_excluded "${HOME}/Code/app/node_modules" "${HOME}/Code/app/web/node_modules"
 }
+
+# =============================================================================
+# hooks agent-run, and the plugin that calls it
+# =============================================================================
+
+# Write a hook event with folder $1 and shell command $2 to ~/event. Shaped like the
+# events of Codex, with a null that a strict reader could trip over.
+agent_event() {
+  local command="${2//\\/\\\\}"
+  command="${command//\"/\\\"}"
+  printf '{"transcript_path":null,"cwd":"%s","tool_name":"Bash","tool_input":{"command":"%s"},"tool_response":"ok\\n"}' \
+    "$1" "${command//$'\n'/\\n}" > "${HOME}/event"
+}
+
+# Run the check in the foreground, as the background run does it.
+agent_run() {
+  ASIMOV_HOOKS_DETACHED=1 run_asimov hooks agent-run "$@" < "${HOME}/event"
+  [[ "$status" -eq 0 ]] || { echo "$output" >&2; return 1; }
+}
+
+# Add worktree $2 to repository $1, with the files that git writes.
+add_worktree() {
+  local meta
+  meta="${HOME}/$1/.git/worktrees/$(basename "$2")"
+  mkdir -p "$meta" "${HOME}/$2"
+  echo "gitdir: ${meta}" > "${HOME}/$2/.git"
+  echo "${HOME}/$2/.git" > "${meta}/gitdir"
+  echo '../..' > "${meta}/commondir"
+}
+
+@test "hooks agent-run: checks the project of the agent's folder, and nothing else" {
+  git_project "Code/app" "package.json" "node_modules"
+  git_project "Code/other" "package.json" "node_modules"
+  mkdir -p "${HOME}/Code/app/src"
+  agent_event "${HOME}/Code/app/src" 'bash scripts/setup.sh'
+  agent_run
+  assert_only_excluded "${HOME}/Code/app/node_modules"
+}
+
+@test "hooks agent-run: checks every worktree of the repository, from any of them" {
+  git_project "Code/app" "package.json" "node_modules"
+  git_project "Code/other" "package.json" "node_modules"
+  add_worktree "Code/app" "Code/app-x"
+  create_project "Code/app-x" "package.json" "node_modules"
+  add_worktree "Code/app" "Code/app-y"
+  create_project "Code/app-y" "pyproject.toml" ".venv"
+  # Removed without telling git.
+  add_worktree "Code/app" "Code/gone"
+  rm -r "${HOME}/Code/gone"
+
+  local dir
+  for dir in app app-x; do
+    agent_event "${HOME}/Code/${dir}" 'make'
+    agent_run --dry-run
+    [[ "$output" == *"/Code/app/node_modules"* ]]
+    [[ "$output" == *"/Code/app-x/node_modules"* ]]
+    [[ "$output" == *"/Code/app-y/.venv"* ]]
+    [[ "$output" != *"/Code/other/"* ]]
+  done
+}
+
+@test "hooks agent-run: checks a project that the command names" {
+  local name
+  for name in app one two three four; do
+    git_project "Code/${name}" "package.json" "node_modules"
+  done
+  touch "${HOME}/Code/three/setup.sh"
+  agent_event "${HOME}/Code/app" "cd ../one && npm i; (cd \"${HOME}/Code/two\";npm i)
+bash ~/Code/three/setup.sh --x=\$(id) 'no/such/file'"
+  agent_run
+  assert_only_excluded "${HOME}/Code/app/node_modules" "${HOME}/Code/one/node_modules" \
+    "${HOME}/Code/two/node_modules" "${HOME}/Code/three/node_modules"
+}
+
+@test "hooks agent-run: uses the open folders when cwd is empty, as in Cursor" {
+  git_project "Code/app" "package.json" "node_modules"
+  git_project "Code/lib" "package.json" "node_modules"
+  git_project "Code/other" "package.json" "node_modules"
+  git_project "Code/third" "package.json" "node_modules"
+  printf '{"cwd":"","workspace_roots":["%s","%s"],"tool_input":{"command":"cd ../third"}}' \
+    "${HOME}/Code/app" "${HOME}/Code/lib" > "${HOME}/event"
+  # Cursor starts the hook in the folder of the plugin.
+  cd "${HOME}/Code/other"
+  agent_run
+  assert_only_excluded "${HOME}/Code/app/node_modules" "${HOME}/Code/lib/node_modules" \
+    "${HOME}/Code/third/node_modules"
+}
+
+@test "hooks agent-run: outside git it looks two levels deep, and only in the agent's folder" {
+  create_project "Code" "package.json" "node_modules"
+  create_project "Code/app" "package.json" "node_modules"
+  create_project "Code/app/deep" "package.json" "node_modules"
+  create_project "Else" "package.json" "node_modules"
+  agent_event "${HOME}/Code" "ls ${HOME}/Else"
+  agent_run
+  assert_only_excluded "${HOME}/Code/node_modules" "${HOME}/Code/app/node_modules"
+}
+
+@test "hooks agent-run: does nothing in the home folder, or with input it cannot read" {
+  create_project "Code/app" "package.json" "node_modules"
+  cd "${HOME}/Code/app"
+  agent_event "$HOME" 'npm i'
+  agent_run
+  local input
+  for input in '' 'not json' '[]' '{"cwd":5}' '{"workspace_roots":"x"}' '{"tool_input":{"command":"cd ."}}'; do
+    printf '%s' "$input" > "${HOME}/event"
+    agent_run
+  done
+  [[ "$(count_exclusions)" -eq 0 ]]
+}
+
+@test "hooks agent-run: returns before the check is done, in a process group of its own" {
+  git_project "Code/app" "package.json" "node_modules"
+  mkdir -p "${HOME}/slow"
+  cat > "${HOME}/slow/tmutil" <<STUB
+#!/bin/bash
+ps -o pgid= -p \$\$ > "\$HOME/group"
+while [[ ! -e "\$HOME/go" ]]; do sleep 0.05; done
+exec "${BATS_TEST_DIRNAME}/bin/tmutil" "\$@"
+STUB
+  chmod +x "${HOME}/slow/tmutil"
+  agent_event "${HOME}/Code/app" 'npm i'
+  PATH="${HOME}/slow:$PATH" run_asimov hooks agent-run --quiet < "${HOME}/event"
+  [[ "$status" -eq 0 && -z "$output" ]]
+  [[ "$(count_exclusions)" -eq 0 ]]
+
+  touch "${HOME}/go"
+  local i
+  for (( i = 0; i < 200; i++ )); do
+    [[ "$(count_exclusions)" -eq 0 ]] || break
+    sleep 0.05
+  done
+  assert_only_excluded "${HOME}/Code/app/node_modules"
+  [[ "$(cat "${HOME}/group")" -ne "$(ps -o pgid= -p $$)" ]]
+}
+
+@test "plugin: its hooks pass the event to asimov, and stay silent without it" {
+  local root="${BATS_TEST_DIRNAME}/.." event command
+  [[ "$(plutil -extract plugins.0.source raw -o - "${root}/.claude-plugin/marketplace.json")" == ./plugins/asimov ]]
+  plutil -convert xml1 -o /dev/null "${root}/plugins/asimov/.claude-plugin/plugin.json"
+
+  stub_asimov
+  for event in PostToolUse PostToolUseFailure; do
+    command="$(plutil -extract "hooks.${event}.0.hooks.0.command" raw -o - "${root}/plugins/asimov/hooks/hooks.json")"
+    rm -f "${HOME}/calls"
+    run sh -c "$command" < /dev/null
+    [[ "$status" -eq 0 && -z "$output" ]]
+    [[ "$(cat "${HOME}/calls")" == *'|hooks agent-run --quiet' ]]
+  done
+
+  printf '#!/bin/sh\necho out; echo err >&2; exit 1\n' > "${HOME}/stub/asimov"
+  run sh -c "$command" < /dev/null
+  [[ "$status" -eq 0 && -z "$output" ]]
+}
+
+@test "plugin: the README shows the same command for a setup by hand" {
+  local root="${BATS_TEST_DIRNAME}/.." command
+  command="$(grep -m1 -o '"command": "PATH.*:"' "${root}/plugins/asimov/hooks/hooks.json")"
+  [[ -n "$command" ]]
+  # Claude Code and Codex share one block with two events, Cursor has two, Gemini one.
+  [[ "$(grep -cF "$command" "${root}/README.md")" -eq 5 ]]
+  [[ "$(grep -c '"command": ' "${root}/README.md")" -eq 5 ]]
+}

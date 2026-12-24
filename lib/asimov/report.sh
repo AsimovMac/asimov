@@ -62,6 +62,7 @@ print_hooks_usage() {
     cat <<'USAGE'
 Usage: asimov hooks init <zsh|bash|fish>
        asimov hooks run [--dry-run] [--quiet]
+       asimov hooks agent-run [--dry-run] [--quiet]
 
 Check a project in the background right after a command that can create dependency
 folders, such as npm install, instead of waiting for the next scheduled run.
@@ -78,13 +79,21 @@ Asimov does not edit these files. To turn it off, remove the line.
   fish, in ~/.config/fish/config.fish:
     asimov hooks init fish | source
 
+For coding agents (Claude Code, Codex, Cursor), install the plugin:
+    npx plugins add AsimovMac/asimov
+
+  Other ways, and what each agent needs:
+  https://github.com/AsimovMac/asimov#coding-agents
+
 Actions:
   init <shell>       Print the code for the shell. It changes nothing by itself
   run                Check the project in the current folder now: its git repository,
                      or the folder itself outside git. This is what the shell calls
+  agent-run          Check the projects a coding agent works in. The plugin for Claude
+                     Code, Codex and Cursor calls it, with the hook event on stdin
 
-To add or leave out commands, use the config file (~/.config/asimov/config), then
-open a new terminal:
+To add or leave out commands for the shell, use the config file
+(~/.config/asimov/config), then open a new terminal:
 
   [hooks]
   extra    = mytool

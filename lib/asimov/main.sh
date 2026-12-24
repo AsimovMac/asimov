@@ -37,7 +37,7 @@ parse_args() {
                         shift
                     fi
                     ;;
-                run)  ASIMOV_HOOKS_ACTION=run; shift ;;
+                run|agent-run) ASIMOV_HOOKS_ACTION="$1"; shift ;;
                 ''|-h|--help) print_hooks_usage; exit 0 ;;
                 *)
                     msg_error "asimov hooks: unknown action '$1'"
