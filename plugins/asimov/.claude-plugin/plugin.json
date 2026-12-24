@@ -1,0 +1,9 @@
+{
+  "name": "asimov",
+  "version": "1.0.0",
+  "description": "Keeps the dependency folders your agent creates out of Time Machine backups. Needs asimov.",
+  "author": { "name": "Asimov contributors" },
+  "homepage": "https://github.com/AsimovMac/asimov",
+  "repository": "https://github.com/AsimovMac/asimov",
+  "license": "MIT"
+}

@@ -8,6 +8,15 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 
 ### Added
 
+- `asimov hooks` checks a project in the background right after a command such as `npm install`,
+  `uv sync` or `make`, so new dependency folders no longer wait for the next scheduled run. It is
+  off until you add one line to your zsh, bash or fish config: run `asimov hooks` to see it.
+  `[hooks]` in the config file adds or leaves out commands.
+  Editors and scripts can start the same check with `asimov hooks run <folder>`.
+- A plugin for Claude Code, Codex and Cursor checks the projects your agent works in after each of
+  its shell commands, including the other worktrees of the repository. See "Coding agents" in the
+  README for how to install it.
+
 ### Changed
 
 ### Fixed

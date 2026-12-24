@@ -1,0 +1,12 @@
+{
+  "name": "asimov",
+  "description": "Asimov keeps dependency folders and caches out of Time Machine backups.",
+  "owner": { "name": "Asimov contributors" },
+  "plugins": [
+    {
+      "name": "asimov",
+      "source": "./plugins/asimov",
+      "description": "Keeps the dependency folders your agent creates out of Time Machine backups. Needs asimov."
+    }
+  ]
+}

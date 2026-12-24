@@ -139,6 +139,7 @@ asimov list   [--quiet]
 asimov prune  [--quiet]
 asimov doctor [--quiet]
 sudo asimov spotlight [--dry-run] [--remove]
+asimov hooks [init <shell> | run [<folder>...] | agent-run]
 ```
 
 
@@ -266,6 +267,134 @@ Spotlight's Privacy list is a system plist that only root can read or write, whi
 Root rights are used for that system plist only. Asimov reads and writes its own files in `~/.cache/asimov` as you, not as root.
 
 Before writing, Asimov copies `VolumeConfiguration.plist` to `~/.cache/asimov/spotlight-VolumeConfiguration.plist.bak`, skips paths already in the list, and restarts Spotlight's metadata server (`mds`) only when something changed. Every path it adds is recorded, and `--remove` deletes exactly those entries and nothing you added yourself.
+
+### `asimov hooks`
+
+Checks a project right after a command that can create dependency folders, such as `npm install`, instead of waiting for the next scheduled run. It is off until you add the line for your shell and open a new terminal:
+
+| Shell | File | Line |
+| --- | --- | --- |
+| zsh | `~/.zshrc` | `eval "$(asimov hooks init zsh)"` |
+| bash | `~/.bashrc`, or `~/.bash_profile` for Terminal on macOS | `eval "$(asimov hooks init bash)"` |
+| fish | `~/.config/fish/config.fish` | `asimov hooks init fish \| source` |
+
+Asimov never edits these files. To turn the hook off, remove the line.
+
+After a matching command the shell starts `asimov hooks run` in the background and gives you the prompt at once. That checks one project: the git repository or worktree you are in, or the current folder outside git. It does not go through your home folder or the global caches, it finds folders such as `.venv` that Spotlight misses, and it keeps to your [`[scan]`](#scan-more-than-your-home-directory) and [`[skip_paths]`](#skip-parts-of-your-home-directory) settings. In your home folder itself it does nothing.
+
+Any other tool, such as an editor or a script, can start the same check with one or more folders:
+
+```sh
+asimov hooks run ~/Code/api ~/Code/web
+```
+
+The shell hook goes by the name of the command, so `npm i`, `npm ci` and `npm run build` all count, also after `&&` or `sudo`. The list is [`data/hook-tools.tsv`](data/hook-tools.tsv). Change it in the [config file](#configuration), then open a new terminal:
+
+```ini
+[hooks]
+extra    = mytool                # one "extra =" line per command
+disabled = make
+```
+
+- An alias counts in zsh. In bash and fish, add its name as `extra`.
+- With `HISTCONTROL=ignorespace` or `ignoredups`, bash does not show the hook a command that it leaves out of the history.
+- The hook sees only what you type in a terminal, not what an editor or IDE runs. Keep the [schedule](#schedule) for the rest. For coding agents there is a [plugin](#coding-agents).
+
+### Coding agents
+
+Claude Code, Codex and Cursor run commands in shells of their own, which the hook above does not see. A plugin in this repository covers them. It needs `asimov` itself, installed as usual.
+
+| Agent | Install |
+| --- | --- |
+| Claude Code | `claude plugin marketplace add AsimovMac/asimov`, then `claude plugin install asimov@asimov` |
+| Codex | `codex plugin marketplace add AsimovMac/asimov`, then `codex plugin add asimov@asimov`. Then open `/hooks` in Codex and approve the hooks: until you do, Codex skips them without a word |
+| Cursor | `npx plugins add AsimovMac/asimov --target cursor` |
+
+Or install it into every agent you have at once with `npx plugins add AsimovMac/asimov` ([`plugins`](https://www.npmjs.com/package/plugins) on npm). For Codex it always writes to `~/.codex`, so use Codex's own commands if you set `CODEX_HOME`.
+
+After each shell command of the agent, the plugin calls `asimov hooks agent-run`, which goes on in the background so the agent does not wait. It does not try to recognise installs, because an agent often runs a script that does the installing. Instead it checks:
+
+- the project the agent is in, and every git worktree of that repository
+- the project of each existing file or folder that the command names, as in `cd ../api && npm ci`
+
+Outside git it looks only two levels deep into the agent's folder. `[scan]` and `[skip_paths]` apply here too; `[hooks]` does not. What a command changes elsewhere without naming it waits for the next scheduled run.
+
+#### By hand, without the plugin
+
+Add the hook to the user settings of the agent yourself. If the file exists, merge the events into its `hooks` instead of replacing it. Do not use this together with the plugin, or every check runs twice.
+
+<details>
+<summary>Claude Code (<code>~/.claude/settings.json</code>) and Codex (<code>~/.codex/hooks.json</code>)</summary>
+
+```json
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          { "type": "command", "command": "PATH=\"$PATH:/opt/homebrew/bin:/usr/local/bin\" asimov hooks agent-run --quiet >/dev/null 2>&1 || :", "async": true }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          { "type": "command", "command": "PATH=\"$PATH:/opt/homebrew/bin:/usr/local/bin\" asimov hooks agent-run --quiet >/dev/null 2>&1 || :", "async": true }
+        ]
+      }
+    ]
+  }
+}
+```
+
+If you set `CLAUDE_CONFIG_DIR` or `CODEX_HOME`, the file is in that folder. In Codex, approve the hooks in `/hooks` afterwards.
+
+</details>
+
+<details>
+<summary>Cursor (<code>~/.cursor/hooks.json</code>)</summary>
+
+```json
+{
+  "version": 1,
+  "hooks": {
+    "postToolUse": [
+      { "matcher": "Shell", "command": "PATH=\"$PATH:/opt/homebrew/bin:/usr/local/bin\" asimov hooks agent-run --quiet >/dev/null 2>&1 || :" }
+    ],
+    "postToolUseFailure": [
+      { "matcher": "Shell", "command": "PATH=\"$PATH:/opt/homebrew/bin:/usr/local/bin\" asimov hooks agent-run --quiet >/dev/null 2>&1 || :" }
+    ]
+  }
+}
+```
+
+</details>
+
+<details>
+<summary>Gemini CLI (<code>~/.gemini/settings.json</code>)</summary>
+
+Written from its documentation and not tried yet. Please [open an issue](https://github.com/AsimovMac/asimov/issues) if it does not work.
+
+```json
+{
+  "hooks": {
+    "AfterTool": [
+      {
+        "matcher": "run_shell_command",
+        "hooks": [
+          { "type": "command", "command": "PATH=\"$PATH:/opt/homebrew/bin:/usr/local/bin\" asimov hooks agent-run --quiet >/dev/null 2>&1 || :" }
+        ]
+      }
+    ]
+  }
+}
+```
+
+</details>
+
+Any other agent works too if it can run a command after each shell command and pass it JSON on stdin with the folder in `cwd` and, if possible, the command in `tool_input.command`. If it cannot pass JSON, let it run `asimov hooks run <folder>`.
 
 ## Schedule
 

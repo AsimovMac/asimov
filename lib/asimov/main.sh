@@ -14,6 +14,9 @@ parse_args() {
     ASIMOV_NO_WRITE_CACHE=
     ASIMOV_SCAN_DIR=
     ASIMOV_REMOVE=
+    ASIMOV_HOOKS_ACTION=
+    ASIMOV_HOOKS_SHELL=
+    ASIMOV_HOOKS_FOLDERS=()
     ASIMOV_COMMAND=scan
 
     # Subcommands are recognised only as the first argument, so that a directory
@@ -23,6 +26,27 @@ parse_args() {
         doctor) ASIMOV_COMMAND=doctor; shift ;;
         list)   ASIMOV_COMMAND=list;   shift ;;
         spotlight) ASIMOV_COMMAND=spotlight; shift ;;
+        hooks)
+            ASIMOV_COMMAND=hooks
+            shift
+            case "${1:-}" in
+                init)
+                    ASIMOV_HOOKS_ACTION=init
+                    shift
+                    if [[ $# -gt 0 && "$1" != -* ]]; then
+                        ASIMOV_HOOKS_SHELL="$1"
+                        shift
+                    fi
+                    ;;
+                run|agent-run) ASIMOV_HOOKS_ACTION="$1"; shift ;;
+                ''|-h|--help) print_hooks_usage; exit 0 ;;
+                *)
+                    msg_error "asimov hooks: unknown action '$1'"
+                    print_hooks_usage >&2
+                    exit 1
+                    ;;
+            esac
+            ;;
     esac
 
     local arg
@@ -39,7 +63,10 @@ parse_args() {
             --remove)         ASIMOV_REMOVE=1 ;;
             --full-scan)  ASIMOV_NO_READ_CACHE=1 ;;
             --no-cache)   ASIMOV_NO_READ_CACHE=1; ASIMOV_NO_WRITE_CACHE=1 ;;
-            --help)       print_usage; exit 0 ;;
+            --help)
+                if [[ "$ASIMOV_COMMAND" == hooks ]]; then print_hooks_usage; else print_usage; fi
+                exit 0
+                ;;
             --version)    printf '%s\n' "$ASIMOV_VERSION"; exit 0 ;;
             -*)
                 msg_error "asimov: unknown option '$arg'"
@@ -47,6 +74,13 @@ parse_args() {
                 exit 1
                 ;;
             *)
+                if [[ "$ASIMOV_HOOKS_ACTION" == run ]]; then
+                    ASIMOV_HOOKS_FOLDERS+=("$arg")
+                    continue
+                elif [[ "$ASIMOV_COMMAND" == hooks ]]; then
+                    msg_error "asimov hooks ${ASIMOV_HOOKS_ACTION}: unexpected argument '$arg'"
+                    exit 1
+                fi
                 ASIMOV_SCAN_DIR="$arg"
                 ;;
         esac
@@ -248,6 +282,7 @@ asimov_main() {
         prune)  cmd_prune ;;
         doctor) cmd_doctor ;;
         list)   cmd_list ;;
+        hooks)  cmd_hooks ;;
         scan)   cmd_scan ;;
     esac
 
