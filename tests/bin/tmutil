@@ -35,8 +35,15 @@ case "$subcommand" in
     # sees inside a privacy-protected folder such as ~/Documents.
     # ASIMOV_TEST_TMUTIL_ISEXCLUDED_LIMIT=N stops after N paths with an error, as
     # real tmutil does when it crashes on one (e.g. a name that isn't UTF-8).
+    # The call exits 80 at the first path listed in ASIMOV_TEST_TMUTIL_PROTECTED_PATHS,
+    # as real tmutil does at another app's data without Full Disk Access (#171).
     printed=0
     for path in "$@"; do
+      if [[ -n "${ASIMOV_TEST_TMUTIL_PROTECTED_PATHS:-}" ]] \
+          && grep -Fxq "$path" "$ASIMOV_TEST_TMUTIL_PROTECTED_PATHS" 2>/dev/null; then
+        echo "tmutil: isexcluded requires Full Disk Access privileges." >&2
+        exit 80
+      fi
       if [[ -n "${ASIMOV_TEST_TMUTIL_ISEXCLUDED_LIMIT:-}" && $printed -ge $ASIMOV_TEST_TMUTIL_ISEXCLUDED_LIMIT ]]; then
         echo "*** Terminating app due to uncaught exception" >&2
         exit 134

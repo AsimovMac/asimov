@@ -270,7 +270,7 @@ doctor_check_cache() {
     if [[ -n "$failed" ]]; then
         doctor_problem "the last run could not exclude these directories:"
         while IFS= read -r file; do doctor_fix "$file"; done < <(printf '%s\n' "$failed")
-        doctor_fix "A scheduled run cannot reach Desktop, Documents, Downloads or media folders."
+        doctor_fix "A scheduled run cannot reach Desktop, Documents, Downloads, media folders or some apps' data."
         doctor_fix "Run 'asimov' once from a terminal with Full Disk Access."
     fi
     return 0
