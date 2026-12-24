@@ -1,0 +1,34 @@
+name: Retry
+
+# GitHub gives up on a job after about 15 minutes without a free Mac, which marks the
+# commit red although no test failed. This restarts those jobs. Runs from `main` only.
+on:
+  workflow_run:
+    workflows: [Tests]
+    types: [completed]
+
+permissions:
+  actions: write
+
+jobs:
+  retry:
+    name: retry jobs that got no machine
+    # At most 5 attempts in total. A superseded run ends as "cancelled", not "failure".
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 5
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Restart the jobs unless a test really failed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          # A job that never got a machine has no runner name. `--failed` restarts every
+          # failed job, so one real failure means no retry.
+          verdict="$(gh api "repos/${GH_REPO}/actions/runs/${RUN_ID}/jobs?per_page=100" --jq '
+            [.jobs[] | select(.conclusion != "success" and .conclusion != "skipped")]
+            | if length > 0 and all(.[]; (.runner_name // "") == "") then "retry" else "keep" end')"
+          echo "Run ${RUN_ID}: ${verdict}"
+          if [ "$verdict" = retry ]; then
+            gh run rerun "$RUN_ID" --failed
+          fi
