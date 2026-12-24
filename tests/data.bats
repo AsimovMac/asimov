@@ -189,7 +189,7 @@ data_rows() {
 @test "a sentinel added to the data file is honoured without touching any script" {
   local custom="${TEST_TEMP_DIR}/custom-data"
   mkdir -p "$custom"
-  cp "$(data_dir)/env-dirs.tsv" "$(data_dir)/fixed-dirs.tsv" "$(data_dir)/app-caches.tsv" "$(data_dir)/skip-paths.tsv" "$custom/"
+  cp "$(data_dir)/fixed-dirs.tsv" "$(data_dir)/app-caches.tsv" "$(data_dir)/skip-paths.tsv" "$custom/"
   printf 'widgets\twidget.toml\twidgetlang\tinvented for this test\n' > "${custom}/sentinels.tsv"
 
   create_project "Code/Widget-Project" "widget.toml" "widgets"

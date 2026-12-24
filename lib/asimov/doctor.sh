@@ -306,7 +306,7 @@ doctor_check_data() {
     doctor_heading 'Data'
 
     local file name missing=0
-    for name in sentinels fixed-dirs env-dirs app-caches skip-paths; do
+    for name in sentinels fixed-dirs app-caches skip-paths; do
         file="${ASIMOV_DATA}/${name}.tsv"
         if [[ ! -r "$file" ]]; then
             missing=$((missing + 1))
@@ -323,13 +323,10 @@ doctor_check_data() {
     # must survive a broken install, so it checks before loading rather than after.
     load_data
     doctor_ok "${#ASIMOV_SENTINEL_DIR[@]} sentinels, ${#ASIMOV_FIXED_DIRS[@]} fixed directories, ${#ASIMOV_APP_CACHE_DIRS[@]} app caches (${ASIMOV_DATA})"
-    if [[ -n "$ASIMOV_ENV_FAILED" ]]; then
-        doctor_problem "could not read the variables of your login shell (${SHELL:-SHELL is not set})"
-        doctor_fix "Moved caches are not found. Check the shell startup files, or set [env] source = saved."
-    elif [[ "$ASIMOV_ENV_DIRS_COUNT" -gt 0 ]]; then
+    if [[ "$ASIMOV_ENV_DIRS_COUNT" -gt 0 ]]; then
         doctor_ok "${ASIMOV_ENV_DIRS_COUNT} of them found through environment variables"
     fi
-    if [[ "$ASIMOV_CONFIG_FIXED_DIRS_ENABLED" == "true" && "$ASIMOV_CONFIG_ENV_SOURCE" == saved \
+    if [[ "$ASIMOV_CONFIG_FIXED_DIRS_ENABLED" == "true" \
         && ! -e "$ASIMOV_ENV_STATE" && -n "$(current_env_records)" ]]; then
         doctor_note "the scheduled run has not seen your variables yet — run 'asimov' once in a terminal"
     fi

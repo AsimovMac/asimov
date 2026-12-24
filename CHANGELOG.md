@@ -9,9 +9,8 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 ### Added
 
 - With `[fixed_dirs] enabled = true`, caches moved with environment variables such as
-  `CARGO_HOME`, `OLLAMA_MODELS` or `XDG_DATA_HOME` are excluded too. By default a run from a
-  terminal remembers them for the scheduled run. `[env] source = shell` asks your login shell on
-  every run instead, and `off` ignores them.
+  `CARGO_HOME`, `OLLAMA_MODELS` or `XDG_DATA_HOME` are excluded too. A run from a terminal
+  remembers them for the scheduled run.
 
 ### Changed
 

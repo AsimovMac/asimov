@@ -75,7 +75,7 @@ This is the most common type of contribution, and it needs no bash: sentinels li
 
 This means: exclude `.zig-cache/` only when `build.zig` exists in the same directory. Glob metacharacters are allowed in the sentinel, e.g. `DerivedData	*.xcodeproj`.
 
-The same applies to global caches ([`data/fixed-dirs.tsv`](data/fixed-dirs.tsv)) and skipped directories ([`data/skip-paths.tsv`](data/skip-paths.tsv)). Paths in those two are **relative to the home directory** — write `.npm/_cacache`, not `~/.npm/_cacache`. One test also tries every row of `fixed-dirs.tsv`.
+The same applies to global caches ([`data/fixed-dirs.tsv`](data/fixed-dirs.tsv)) and skipped directories ([`data/skip-paths.tsv`](data/skip-paths.tsv)). Paths in those two are **relative to the home directory** — write `.npm/_cacache`, not `~/.npm/_cacache`. One test also tries every row of `fixed-dirs.tsv`. If an environment variable can move the cache, name it in the last field of the same row.
 
 ## Build it for everyone
 
@@ -129,8 +129,7 @@ lib/asimov/
   main.sh               # Argument parsing and dispatch
 data/
   sentinels.tsv         # Directory + sentinel pairs
-  fixed-dirs.tsv        # Global tool caches, always excluded
-  env-dirs.tsv          # Environment variables that move those caches
+  fixed-dirs.tsv        # Global tool caches, and the variables that move them
   skip-paths.tsv        # Directories never descended into
 tests/
   sentinels.bats        # One test that tries every row of sentinels.tsv
@@ -147,7 +146,6 @@ tests/
   test_helper.bash      # Shared setup/teardown and assertions
   bin/tmutil            # Mock tmutil for testing
   bin/mdfind            # Mock mdfind for testing
-  bin/loginshell        # Mock login shell for testing
 scripts/
   install.sh            # Local installation script
   install-remote.sh     # Curl-based remote installer
