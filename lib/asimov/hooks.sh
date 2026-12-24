@@ -4,10 +4,12 @@
 # `asimov hooks`: check a project right after a command that can create dependency
 # folders, instead of waiting for the next scheduled run.
 #
-#   hooks init SHELL   print the shell code. Asimov never edits a shell's own files.
-#   hooks run          check the project around the current folder. That code calls it.
+#   hooks init SHELL     print the shell code. Asimov never edits a shell's own files.
+#   hooks run [FOLDER…] check the project around each folder, or around the current one.
+#                        The shell code calls it, and any other tool can.
 
 ASIMOV_HOOK_TOOLS=()
+ASIMOV_HOOK_PROJECTS=()
 
 # True when $1 can be a hook tool: a command name, optionally with one option. It
 # ends up in code that a shell evaluates, so nothing else is let through.
@@ -207,46 +209,76 @@ take_hook_lock() {
     ( set -C; printf '%s\n' "$$" > "$1" ) 2>/dev/null
 }
 
+# check_hook_project, with one check per project at a time. A second one asks the
+# first to look again and leaves.
+check_hook_project_once() {
+    if [[ -n "$ASIMOV_DRY_RUN" || -n "$ASIMOV_NO_WRITE_CACHE" ]]; then
+        check_hook_project "$@"
+        return
+    fi
+
+    ensure_cache_dir
+    local lock
+    lock="${ASIMOV_CACHE_DIR}/hook-$(printf '%s' "$1" | cksum | tr ' ' '-')"
+    if [[ -w "$ASIMOV_CACHE_DIR" ]]; then
+        if ! take_hook_lock "$lock"; then
+            : > "${lock}.again"
+            [[ -n "$ASIMOV_QUIET" ]] || msg_hint "Another run is checking this project. It will look again."
+            return 0
+        fi
+        # The EXIT trap removes it when this run is stopped halfway.
+        ASIMOV_HOOK_LOCK="$lock"
+    fi
+    while :; do
+        rm -f "${lock}.again"
+        check_hook_project "$@"
+        [[ -e "${lock}.again" ]] || break
+    done
+    rm -f "$ASIMOV_HOOK_LOCK"
+    ASIMOV_HOOK_LOCK=""
+}
+
+# Add project $1 to ASIMOV_HOOK_PROJECTS, unless one that is already there covers it.
+add_hook_project() {
+    local known
+    for known in ${ASIMOV_HOOK_PROJECTS[@]+"${ASIMOV_HOOK_PROJECTS[@]}"}; do
+        [[ "${1}/" == "${known}"/* ]] && return 0
+    done
+    ASIMOV_HOOK_PROJECTS+=("$1")
+}
+
+# Check every project in ASIMOV_HOOK_PROJECTS. Every hook ends up here.
+check_hook_projects() {
+    apply_new_install_defaults
+    build_find_skip_params
+    build_find_vendor_params
+    local project
+    for project in "${ASIMOV_HOOK_PROJECTS[@]}"; do
+        check_hook_project_once "$project"
+    done
+    [[ -n "$ASIMOV_QUIET" ]] || print_exclusion_summary
+    return 0
+}
+
 cmd_hooks_run() {
     load_data
     resolve_scan_dirs
 
-    local project
-    project="$(hook_project "$PWD")"
-    if [[ -z "$project" ]]; then
+    [[ ${#ASIMOV_HOOKS_FOLDERS[@]} -gt 0 ]] || ASIMOV_HOOKS_FOLDERS=("$PWD")
+    local folder project
+    for folder in "${ASIMOV_HOOKS_FOLDERS[@]}"; do
+        if [[ ! -d "$folder" ]]; then
+            msg_error "asimov hooks run: not a folder: '${folder}'"
+            return 1
+        fi
+        project="$(hook_project "$(absolute_dir "$folder")")"
+        [[ -z "$project" ]] || add_hook_project "$project"
+    done
+    if [[ ${#ASIMOV_HOOK_PROJECTS[@]} -eq 0 ]]; then
         [[ -n "$ASIMOV_QUIET" ]] || msg_hint "No project to check here. To check everything, run 'asimov'."
         return 0
     fi
-
-    apply_new_install_defaults
-    build_find_skip_params
-    build_find_vendor_params
-
-    if [[ -n "$ASIMOV_DRY_RUN" || -n "$ASIMOV_NO_WRITE_CACHE" ]]; then
-        check_hook_project "$project"
-    else
-        # One check per project at a time. A second one asks the first to look again
-        # and leaves.
-        ensure_cache_dir
-        local lock
-        lock="${ASIMOV_CACHE_DIR}/hook-$(printf '%s' "$project" | cksum | tr ' ' '-')"
-        if [[ -w "$ASIMOV_CACHE_DIR" ]]; then
-            if ! take_hook_lock "$lock"; then
-                : > "${lock}.again"
-                [[ -n "$ASIMOV_QUIET" ]] || msg_hint "Another run is checking this project. It will look again."
-                return 0
-            fi
-            ASIMOV_HOOK_LOCK="$lock"
-        fi
-        while :; do
-            rm -f "${lock}.again"
-            check_hook_project "$project"
-            [[ -e "${lock}.again" ]] || break
-        done
-    fi
-
-    [[ -n "$ASIMOV_QUIET" ]] || print_exclusion_summary
-    return 0
+    check_hook_projects
 }
 
 cmd_hooks() {

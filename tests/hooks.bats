@@ -213,6 +213,24 @@ enabled = true"
   assert_only_excluded "${HOME}/Code/app/node_modules" "${HOME}/Code/app/api/.venv"
 }
 
+@test "hooks run: checks the project of every folder it is given" {
+  local name
+  for name in app api other; do git_project "Code/${name}" "package.json" "node_modules"; done
+  mkdir -p "${HOME}/Code/app/src"
+  cd "${HOME}/Code"
+  run_asimov hooks run app/src "${HOME}/Code/api" app
+  [[ "$status" -eq 0 ]] || return 1
+  assert_only_excluded "${HOME}/Code/app/node_modules" "${HOME}/Code/api/node_modules"
+}
+
+@test "hooks run: a folder that does not exist is an error" {
+  git_project "Code/app" "package.json" "node_modules"
+  run_asimov hooks run "${HOME}/Code/app" "${HOME}/Code/gone"
+  [[ "$status" -eq 1 ]] || return 1
+  [[ "$output" == *"not a folder"*"/Code/gone"* ]] || return 1
+  [[ "$(count_exclusions)" -eq 0 ]]
+}
+
 @test "hooks run: outside a repository it checks the current folder" {
   create_project "Code/app" "package.json" "node_modules"
   create_project "Code/other" "package.json" "node_modules"
