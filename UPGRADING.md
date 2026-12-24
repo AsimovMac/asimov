@@ -1,5 +1,39 @@
 # Upgrading Asimov
 
+## To v0.14.0
+
+If you do not use `[fixed_dirs] enabled = true` or `[app_caches] enabled = true`, nothing changes.
+Update the way you installed Asimov:
+
+```sh
+brew update && brew upgrade asimov   # Homebrew
+curl -fsSL https://raw.githubusercontent.com/AsimovMac/asimov/main/scripts/install-remote.sh | bash   # curl
+git pull && make install             # source, from the clone
+```
+
+### If you use `[fixed_dirs] enabled = true`
+
+The next run leaves out more folders. See them first with `asimov --dry-run`. Most are pure
+downloads, but these hold something you set up yourself:
+
+| Folder | What you do again after you restore a backup |
+| --- | --- |
+| iPhone simulators, Android emulators | Create them, and put your test apps and data back |
+| VS Code and Cursor extensions | Install them, or let Settings Sync do it |
+| nvm, pyenv and mise versions | Install the versions and your global packages |
+
+To keep one of these in your backups, remove `enabled = true` and list the folders you do want to
+leave out with `extra`. Did a run already exclude it? Then undo that too:
+
+```sh
+tmutil removeexclusion ~/.vscode/extensions
+```
+
+### If you use `[app_caches] enabled = true`
+
+The next run also leaves out aerial wallpaper videos, the speech models of dictation apps, and
+the downloads of Zed and Adobe video apps. Your recordings and transcripts stay in your backups.
+
 ## To v0.13.0
 
 There is nothing to migrate: your config, cache and schedule keep working. Update, then let

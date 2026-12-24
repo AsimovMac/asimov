@@ -100,7 +100,7 @@ A folder can also ask to be left out itself, with a [marker file](#marker-files)
 | **R**                       | `renv`                                                                                                                           |
 | **DevOps / IaC**            | `.terraform`, `.terragrunt-cache`, `.vagrant`, `.direnv`, `cdk.out`                                                              |
 | **Game dev**                | `.godot`                                                                                                                         |
-| **Global caches** (opt-in)  | `~/.cache`, `~/.gradle/caches`, `~/.m2/repository`, `~/.npm/_cacache`, `~/.nuget/packages`, `~/.kube/cache`, `~/go/pkg/mod`, `~/.vagrant.d/boxes`, `~/.rustup/toolchains`, `~/.cargo/registry`, `~/.cargo/git`, `~/.pub-cache/hosted`, `~/.pub-cache/git`, `~/Library/pnpm/store`, `~/.bun/install/cache`, `~/Library/Android/sdk` |
+| **Global caches** (opt-in)  | `~/.cache`, `~/.gradle/caches`, `~/.m2/repository`, `~/.npm/_cacache`, `~/.nuget/packages`, `~/.kube/cache`, `~/go/pkg/mod`, `~/.vagrant.d/boxes`, `~/.rustup/toolchains`, `~/.cargo/registry`, `~/.cargo/git`, `~/.pub-cache/hosted`, `~/.pub-cache/git`, `~/Library/pnpm/store`, `~/.bun/install/cache`, `~/Library/Android/sdk`, `~/.ollama/models`, `~/.cocoapods/repos`, `~/.conda/pkgs`, `~/.docker/scout/sbom`, `~/.gradle/jdks`, `~/.gradle/wrapper`, `~/.julia/artifacts`, `~/.julia/compiled`, `~/.julia/packages`, `~/.konan`, `~/.kube/http-cache`, `~/.local/share/claude/versions`, `~/.local/share/cursor-agent/versions`, `~/.minikube/cache`, `~/.npm/_npx`, `~/.sbt/boot`, `~/.terraform.d/plugin-cache`, `~/.yarn/berry/cache`, `~/Library/Arduino15/packages`, `~/Library/Developer/Xcode/DerivedData`, `~/Library/Developer/Xcode/iOS DeviceSupport`, `~/Library/Developer/Xcode/tvOS DeviceSupport`, `~/Library/Developer/Xcode/visionOS DeviceSupport`, `~/Library/Developer/Xcode/watchOS DeviceSupport`, `~/Library/Unity/cache`, `~/anaconda3/pkgs`, `~/fvm/versions`, `~/miniconda3/pkgs`, `~/miniforge3/pkgs`, `~/.android/avd`, `~/.cursor/extensions`, `~/.local/share/mise/installs`, `~/.local/share/uv/python`, `~/.nvm/versions`, `~/.pyenv/versions`, `~/.vscode/extensions`, `~/Library/Developer/CoreSimulator/Devices`, `~/Library/Developer/Xcode/DocumentationCache` |
 
 **Don't see your tool?** You can teach Asimov your own directory + sentinel pairs in a couple of lines — no need to wait for a release. See [Add your own patterns](#add-your-own-patterns).
 
@@ -410,6 +410,16 @@ extra   = ~/golang/pkg/mod       # e.g. a Go module cache under a custom GOPATH
 extra   = ~/Library/Application Support/Google/Chrome/*/Service Worker/CacheStorage
 ```
 
+Some folders in the built-in list can be downloaded again, but not exactly as you left them. After you restore a backup, simulators and emulators start empty, and you install your editor extensions and the global packages of nvm, pyenv and mise again. To keep those in your backups, leave out `enabled = true` and name only the folders you want with `extra`.
+
+Models that Ollama and Hugging Face download are part of the built-in list (`~/.ollama/models` and `~/.cache`). LM Studio and oMLX are not, because you can also keep models you made yourself in their folders. If you can download everything in there again, add them:
+
+```ini
+[fixed_dirs]
+extra = ~/.lmstudio/models
+extra = ~/.omlx/models
+```
+
 An `extra` path may contain `*`, `?` or `[...]`, so one line covers every Chrome profile. A glob does not cross a `/`. A path that exists exactly as written is always used as is, so a folder whose name contains `[` keeps working.
 
 ### Application caches (opt-in)
@@ -421,7 +431,7 @@ Electron apps (Slack, Discord, VS Code, Notion), Chromium browsers (Chrome, Edge
 enabled = true                   # off by default
 ```
 
-The list is [`data/app-caches.tsv`](data/app-caches.tsv): HTTP, compiled-JS, GPU and shader caches, service-worker `CacheStorage` and `ScriptCache`, extension and component downloads, on-device browser models, crash dumps, and a few vendor caches such as `Spotify/PersistentCache`. It leaves out folders that hold data with no other copy: service-worker `Database` holds your web-app logins and stays backed up. A generic `Cache` folder is only matched directly inside an app folder.
+The list is [`data/app-caches.tsv`](data/app-caches.tsv): HTTP, compiled-JS, GPU and shader caches, service-worker `CacheStorage` and `ScriptCache`, extension and component downloads, on-device browser models, crash dumps, the speech models of VoiceInk and MacWhisper, aerial wallpaper videos, the language servers of Zed, the media cache of Adobe video apps, and a few vendor caches such as `Spotify/PersistentCache`. It leaves out folders that hold data with no other copy: service-worker `Database` holds your web-app logins and stays backed up, and so do your recordings and transcripts. A generic `Cache` folder is only matched directly inside an app folder.
 
 To back these folders up again, set `enabled = false` (or remove the section), then run `asimov prune`. Turning the setting off stops new exclusions but leaves the existing ones in place. `prune` lists every app-cache folder that is still excluded, with the command to undo each:
 

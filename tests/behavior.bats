@@ -1225,6 +1225,23 @@ enabled = false"
   assert_excluded "${HOME}/Library/Application Support/Figma/DesktopProfile/v20/Code Cache"
 }
 
+@test "app caches: speech models are excluded, recordings and transcripts are not" {
+  local app="com.prakashjoshipax.VoiceInk"
+  create_app_support_dir "${app}/WhisperModels"
+  create_app_support_dir "${app}/VoiceInkRefineMini"
+  create_app_support_dir "${app}/Recordings"
+  create_app_support_dir "MacWhisper/models"
+  create_app_support_dir "MacWhisper/Database"
+  create_app_support_dir "FluidAudio/Models"
+  enable_app_caches
+  run_asimov
+  assert_only_excluded \
+    "${HOME}/Library/Application Support/${app}/WhisperModels" \
+    "${HOME}/Library/Application Support/${app}/VoiceInkRefineMini" \
+    "${HOME}/Library/Application Support/MacWhisper/models" \
+    "${HOME}/Library/Application Support/FluidAudio/Models"
+}
+
 @test "app caches: a generic Cache deeper than one level is left alone" {
   # Too generic a name to trust below the app folder itself.
   create_app_support_dir "Notion/Partitions/notion/Cache"

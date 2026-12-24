@@ -14,6 +14,46 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 
 ### Removed
 
+## [0.14.0] — 2026-12-24
+
+This release is about the big folders you can simply download again. Asimov knows a lot more of
+them now, if you turn the lists on.
+
+- **AI models.** Ollama, and the speech models of dictation apps such as VoiceInk and MacWhisper.
+- **Developer tools.** Xcode, simulators and emulators, conda, Yarn, CocoaPods, Flutter,
+  Terraform, editor extensions, and Node and Python versions.
+- **Apps.** Aerial wallpaper videos, Zed and the media cache of Adobe video apps.
+
+Do you already use `[fixed_dirs] enabled = true`? Then read
+[UPGRADING.md](https://github.com/AsimovMac/asimov/blob/main/UPGRADING.md) first: the next run
+leaves out more than before.
+
+Thank you @N-Silbernagel for the idea that started this.
+
+### Added
+
+- Ollama models (`~/.ollama/models`) are now one of the opt-in global caches. If you already
+  set `[fixed_dirs] enabled = true`, the next run excludes them. The README shows how to add the
+  model folders of LM Studio and oMLX. Thanks @N-Silbernagel
+  ([#166](https://github.com/AsimovMac/asimov/issues/166)).
+- `[app_caches] enabled = true` also excludes the speech models that VoiceInk, MacWhisper
+  and apps built on FluidAudio download. Your recordings and transcripts stay in your backups
+  ([#166](https://github.com/AsimovMac/asimov/issues/166)).
+- More opt-in global caches: Xcode `DerivedData` and device symbols, conda packages, Yarn, npx,
+  CocoaPods, Julia, Kotlin/Native, Gradle JDKs, sbt, Flutter versions of FVM, Terraform plugins,
+  minikube, Docker Scout, Arduino, Unity, and the downloaded versions of Claude Code and Cursor
+  Agent. If you already set `[fixed_dirs] enabled = true`, the next run excludes them.
+- `[app_caches] enabled = true` also excludes the videos of the aerial wallpapers, the language
+  servers of Zed, the media cache of Adobe video apps and downloaded Electron updates.
+
+### Changed
+
+- **Upgrade note:** `[fixed_dirs] enabled = true` now also excludes iPhone simulators, Android
+  emulators, the extensions of VS Code and Cursor, and the versions that nvm, pyenv, mise and uv
+  installed. You can download these again, but data inside simulators and emulators, your list of
+  extensions and your global packages are no longer in new backups. To keep them, leave out
+  `enabled = true` and name the folders you want with `extra`.
+
 ## [0.13.0] — 2026-12-22
 
 Asimov now finds more, runs faster and tells you when something is off. Your config keeps
@@ -531,7 +571,8 @@ v0.8.0, after a `v0.9.0-beta.1`/`beta.2` testing round.
 Initial public release.
 
 
-[Unreleased]: https://github.com/AsimovMac/asimov/compare/v0.13.0...main
+[Unreleased]: https://github.com/AsimovMac/asimov/compare/v0.14.0...main
+[0.14.0]: https://github.com/AsimovMac/asimov/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/AsimovMac/asimov/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/AsimovMac/asimov/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/AsimovMac/asimov/compare/v0.10.0...v0.11.0
