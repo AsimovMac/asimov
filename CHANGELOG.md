@@ -14,7 +14,7 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 
 ### Removed
 
-## [0.14.0] — 2026-12-23
+## [0.14.0] — 2026-12-24
 
 This release is about the big folders you can simply download again. Asimov knows a lot more of
 them now, if you turn the lists on.
