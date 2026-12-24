@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Run the Bats suite.
+# Run the Bats suite, or only the test files given as arguments.
 #
 # Environment:
 #   BASH_BIN   pin the bash that runs asimov itself (default: first bash on PATH)
@@ -42,4 +42,5 @@ if [[ -n "${BATS_JOBS:-}" ]]; then
     fi
 fi
 
-exec bats ${bats_flags[@]+"${bats_flags[@]}"} tests/*.bats
+(($# > 0)) || set -- tests/*.bats
+exec bats ${bats_flags[@]+"${bats_flags[@]}"} "$@"

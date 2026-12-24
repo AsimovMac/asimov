@@ -92,7 +92,8 @@ cat <<EOF
 Next steps:
   git push -u origin $BRANCH
   gh pr create --base main --fill --title "docs: release $VERSION"
-  # …after CI is green and the PR is merged:
+  make verify
+  # …after CI is green:
   gh pr merge <PR#> --squash --delete-branch
   git checkout main && git pull --ff-only
   make release
