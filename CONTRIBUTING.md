@@ -113,6 +113,7 @@ lib/asimov/
   bootstrap.sh          # Colours, constants, root and state-path resolution
   config.sh             # ~/.config/asimov/config
   data.sh               # Loaders for the data/ entities
+  env.sh                # Caches moved with environment variables
   cache.sh              # ~/.cache/asimov state and the path cache
   scan.sh               # Which dirs to scan, and the find expression
   discover.sh           # Spotlight top-up on a cached run
@@ -124,12 +125,14 @@ lib/asimov/
 data/
   sentinels.tsv         # Directory + sentinel pairs
   fixed-dirs.tsv        # Global tool caches, always excluded
+  env-dirs.tsv          # Environment variables that move those caches
   skip-paths.tsv        # Directories never descended into
 tests/
   sentinels.bats        # One test that tries every row of sentinels.tsv
   behavior.bats         # Tests for edge cases and general behavior
   cache.bats            # Tests for the path cache
   doctor.bats           # Tests for the doctor subcommand
+  env.bats              # Tests for caches moved with environment variables
   format.bats           # Unit tests for format_size_kb()
   install.bats          # Tests for the installers and the uninstaller
   list.bats             # Tests for the list subcommand
@@ -138,6 +141,7 @@ tests/
   test_helper.bash      # Shared setup/teardown and assertions
   bin/tmutil            # Mock tmutil for testing
   bin/mdfind            # Mock mdfind for testing
+  bin/loginshell        # Mock login shell for testing
 scripts/
   install.sh            # Local installation script
   install-remote.sh     # Curl-based remote installer

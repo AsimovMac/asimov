@@ -1,0 +1,58 @@
+# Folders of fixed-dirs.tsv that an environment variable can move. Read only when
+# [fixed_dirs] enabled = true. [env] source in the config picks where the values come from.
+#
+# Fields (tab-separated):
+#   variable  the environment variable
+#   path      folder under its value, or . for the value itself
+#   tool      the tool that owns the cache, lowercase
+#
+# The same rule as for fixed-dirs.tsv: only what can be downloaded or built again.
+# Blank lines and lines starting with # are ignored.
+
+# variable	path	tool
+ANDROID_AVD_HOME	.	android
+ANDROID_HOME	.	android
+ANDROID_USER_HOME	avd	android
+BUN_INSTALL	install/cache	bun
+BUN_INSTALL_CACHE_DIR	.	bun
+CARGO_HOME	git	cargo
+CARGO_HOME	registry	cargo
+CONDA_PKGS_DIRS	.	conda
+CP_REPOS_DIR	.	cocoapods
+FVM_CACHE_PATH	versions	fvm
+GOMODCACHE	.	go
+GOPATH	pkg/mod	go
+GRADLE_USER_HOME	caches	gradle
+GRADLE_USER_HOME	jdks	gradle
+GRADLE_USER_HOME	wrapper	gradle
+HF_HOME	hub	huggingface
+HF_HUB_CACHE	.	huggingface
+JULIA_DEPOT_PATH	artifacts	julia
+JULIA_DEPOT_PATH	compiled	julia
+JULIA_DEPOT_PATH	packages	julia
+KONAN_DATA_DIR	.	kotlin
+# minikube adds .minikube to the value.
+MINIKUBE_HOME	.minikube/cache	minikube
+MISE_DATA_DIR	installs	mise
+NUGET_PACKAGES	.	nuget
+NVM_DIR	versions	nvm
+OLLAMA_MODELS	.	ollama
+PIP_CACHE_DIR	.	pip
+PNPM_HOME	store	pnpm
+PUB_CACHE	git	dart
+PUB_CACHE	hosted	dart
+PYENV_ROOT	versions	pyenv
+RUSTUP_HOME	toolchains	rustup
+TF_PLUGIN_CACHE_DIR	.	terraform
+UV_CACHE_DIR	.	uv
+UV_PYTHON_INSTALL_DIR	.	uv
+VAGRANT_HOME	boxes	vagrant
+XDG_CACHE_HOME	.	xdg
+XDG_DATA_HOME	claude/versions	claude-code
+XDG_DATA_HOME	cursor-agent/versions	cursor-agent
+XDG_DATA_HOME	mise/installs	mise
+XDG_DATA_HOME	pnpm/store	pnpm
+XDG_DATA_HOME	uv/python	uv
+YARN_CACHE_FOLDER	.	yarn
+npm_config_cache	_cacache	npm
+npm_config_cache	_npx	npm

@@ -18,6 +18,7 @@ is_sentinel_pair() {
 load_config() {
     ASIMOV_CONFIG_FIXED_DIRS_ENABLED=false
     ASIMOV_CONFIG_APP_CACHES_ENABLED=false
+    ASIMOV_CONFIG_ENV_SOURCE=saved
     ASIMOV_CONFIG_CACHE_READ=true
     ASIMOV_CONFIG_MARKERS_ENABLED=false
     ASIMOV_CONFIG_EXTRA_FIXED_DIRS=()
@@ -40,7 +41,7 @@ load_config() {
         if [[ "$line" =~ ^\[([a-z_]+)\]$ ]]; then
             section="${BASH_REMATCH[1]}"
             case "$section" in
-                app_caches|cache|fixed_dirs|markers|scan|sentinels|skip_paths) ;;
+                app_caches|cache|env|fixed_dirs|markers|scan|sentinels|skip_paths) ;;
                 *)
                     ASIMOV_CONFIG_PROBLEMS+=("unknown section [${section}] in ${ASIMOV_CONFIG_FILE}")
                     # Its keys are the same fault, so they are not reported again.
@@ -74,6 +75,12 @@ load_config() {
             case "${section}:${key}" in
                 app_caches:enabled)
                     ASIMOV_CONFIG_APP_CACHES_ENABLED="$value"
+                    ;;
+                env:source)
+                    case "$value" in
+                        saved|shell|off) ASIMOV_CONFIG_ENV_SOURCE="$value" ;;
+                        *) ASIMOV_CONFIG_PROBLEMS+=("[env] source must be saved, shell or off, not '${value}', in ${ASIMOV_CONFIG_FILE}") ;;
+                    esac
                     ;;
                 cache:read)
                     ASIMOV_CONFIG_CACHE_READ="$value"

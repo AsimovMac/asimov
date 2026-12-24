@@ -121,4 +121,5 @@ load_data() {
     load_fixed_dirs
     load_app_caches
     load_skip_paths
+    load_env_dirs
 }

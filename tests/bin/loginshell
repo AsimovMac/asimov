@@ -1,0 +1,8 @@
+#!/bin/bash
+# A stand-in for the user's login shell. It sees none of the developer's own
+# variables: only what the file named by ASIMOV_TEST_SHELL_ENV exports.
+#
+# Usage: loginshell -lic <command>
+[[ "$1" == "-lic" ]] || exit 2
+exec /usr/bin/env -i HOME="$HOME" /bin/bash --noprofile --norc -c \
+    '[[ -f "$1" ]] && . "$1"; eval "$2"' _ "${ASIMOV_TEST_SHELL_ENV:-}" "$2"
