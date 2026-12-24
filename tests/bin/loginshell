@@ -4,5 +4,6 @@
 #
 # Usage: loginshell -lic <command>
 [[ "$1" == "-lic" ]] || exit 2
+# shellcheck disable=SC2016  # the inner bash expands these
 exec /usr/bin/env -i HOME="$HOME" /bin/bash --noprofile --norc -c \
     '[[ -f "$1" ]] && . "$1"; eval "$2"' _ "${ASIMOV_TEST_SHELL_ENV:-}" "$2"
