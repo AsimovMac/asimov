@@ -12,6 +12,7 @@ This project adheres to [Semantic Versioning](http://semver.org/).
   `uv sync` or `make`, so new dependency folders no longer wait for the next scheduled run. It is
   off until you add one line to your zsh, bash or fish config: run `asimov hooks` to see it.
   `[hooks]` in the config file adds or leaves out commands.
+  Editors and scripts can start the same check with `asimov hooks run <folder>`.
 - A plugin for Claude Code, Codex and Cursor checks the projects your agent works in after each of
   its shell commands, including the other worktrees of the repository. See "Coding agents" in the
   README for how to install it.
@@ -21,6 +22,16 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 ### Fixed
 
 ### Removed
+
+## [0.14.1] — 2026-12-24
+
+### Fixed
+
+- `asimov list` no longer fails when Time Machine will not report on some directories, such as
+  another app's caches without Full Disk Access. It lists the rest and says how many it left out.
+- `asimov doctor` now reports those directories. They were taken for read-only ones, so it said
+  nothing and later runs never retried them.
+  Thanks @jag-k ([#171](https://github.com/AsimovMac/asimov/issues/171)).
 
 ## [0.14.0] — 2026-12-24
 
@@ -579,7 +590,8 @@ v0.8.0, after a `v0.9.0-beta.1`/`beta.2` testing round.
 Initial public release.
 
 
-[Unreleased]: https://github.com/AsimovMac/asimov/compare/v0.14.0...main
+[Unreleased]: https://github.com/AsimovMac/asimov/compare/v0.14.1...main
+[0.14.1]: https://github.com/AsimovMac/asimov/compare/v0.14.0...v0.14.1
 [0.14.0]: https://github.com/AsimovMac/asimov/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/AsimovMac/asimov/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/AsimovMac/asimov/compare/v0.11.0...v0.12.0

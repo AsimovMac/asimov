@@ -9,7 +9,7 @@ print_usage() {
     printf '       asimov prune [--quiet]\n'
     printf '       asimov doctor [--quiet]\n'
     printf '       asimov spotlight [--dry-run] [--remove]\n'
-    printf '       asimov hooks [init <shell> | run]\n'
+    printf '       asimov hooks [init <shell> | run [<folder>...]]\n'
     printf '\n'
     printf 'Exclude dependencies, caches and build files from Time Machine backups.\n'
     printf '\n'
@@ -61,7 +61,7 @@ print_usage() {
 print_hooks_usage() {
     cat <<'USAGE'
 Usage: asimov hooks init <zsh|bash|fish>
-       asimov hooks run [--dry-run] [--quiet]
+       asimov hooks run [<folder>...] [--dry-run] [--quiet]
        asimov hooks agent-run [--dry-run] [--quiet]
 
 Check a project in the background right after a command that can create dependency
@@ -88,7 +88,8 @@ For coding agents (Claude Code, Codex, Cursor), install the plugin:
 Actions:
   init <shell>       Print the code for the shell. It changes nothing by itself
   run                Check the project in the current folder now: its git repository,
-                     or the folder itself outside git. This is what the shell calls
+                     or the folder itself outside git. This is what the shell calls.
+                     Editors and scripts can name one or more folders
   agent-run          Check the projects a coding agent works in. The plugin for Claude
                      Code, Codex and Cursor calls it, with the hook event on stdin
 

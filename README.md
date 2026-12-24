@@ -139,7 +139,7 @@ asimov list   [--quiet]
 asimov prune  [--quiet]
 asimov doctor [--quiet]
 sudo asimov spotlight [--dry-run] [--remove]
-asimov hooks [init <shell> | run | agent-run]
+asimov hooks [init <shell> | run [<folder>...] | agent-run]
 ```
 
 
@@ -282,7 +282,13 @@ Asimov never edits these files. To turn the hook off, remove the line.
 
 After a matching command the shell starts `asimov hooks run` in the background and gives you the prompt at once. That checks one project: the git repository or worktree you are in, or the current folder outside git. It does not go through your home folder or the global caches, it finds folders such as `.venv` that Spotlight misses, and it keeps to your [`[scan]`](#scan-more-than-your-home-directory) and [`[skip_paths]`](#skip-parts-of-your-home-directory) settings. In your home folder itself it does nothing.
 
-The hook goes by the name of the command, so `npm i`, `npm ci` and `npm run build` all count, also after `&&` or `sudo`. The list is [`data/hook-tools.tsv`](data/hook-tools.tsv). Change it in the [config file](#configuration), then open a new terminal:
+Any other tool, such as an editor or a script, can start the same check with one or more folders:
+
+```sh
+asimov hooks run ~/Code/api ~/Code/web
+```
+
+The shell hook goes by the name of the command, so `npm i`, `npm ci` and `npm run build` all count, also after `&&` or `sudo`. The list is [`data/hook-tools.tsv`](data/hook-tools.tsv). Change it in the [config file](#configuration), then open a new terminal:
 
 ```ini
 [hooks]
@@ -388,7 +394,7 @@ Written from its documentation and not tried yet. Please [open an issue](https:/
 
 </details>
 
-Any other agent works too if it can run a command after each shell command and pass it JSON on stdin with the folder in `cwd` and, if possible, the command in `tool_input.command`.
+Any other agent works too if it can run a command after each shell command and pass it JSON on stdin with the folder in `cwd` and, if possible, the command in `tool_input.command`. If it cannot pass JSON, let it run `asimov hooks run <folder>`.
 
 ## Schedule
 

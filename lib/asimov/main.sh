@@ -16,6 +16,7 @@ parse_args() {
     ASIMOV_REMOVE=
     ASIMOV_HOOKS_ACTION=
     ASIMOV_HOOKS_SHELL=
+    ASIMOV_HOOKS_FOLDERS=()
     ASIMOV_COMMAND=scan
 
     # Subcommands are recognised only as the first argument, so that a directory
@@ -73,7 +74,10 @@ parse_args() {
                 exit 1
                 ;;
             *)
-                if [[ "$ASIMOV_COMMAND" == hooks ]]; then
+                if [[ "$ASIMOV_HOOKS_ACTION" == run ]]; then
+                    ASIMOV_HOOKS_FOLDERS+=("$arg")
+                    continue
+                elif [[ "$ASIMOV_COMMAND" == hooks ]]; then
                     msg_error "asimov hooks ${ASIMOV_HOOKS_ACTION}: unexpected argument '$arg'"
                     exit 1
                 fi

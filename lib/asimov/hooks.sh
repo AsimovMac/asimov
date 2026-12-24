@@ -4,12 +4,15 @@
 # `asimov hooks`: check a project right after a command that can create dependency
 # folders, instead of waiting for the next scheduled run.
 #
-#   hooks init SHELL   print the shell code. Asimov never edits a shell's own files.
-#   hooks run          check the project around the current folder. That code calls it.
-#   hooks agent-run    check the projects a coding agent works in. The plugin in
-#                      plugins/asimov calls it after every shell command of the agent.
+#   hooks init SHELL     print the shell code. Asimov never edits a shell's own files.
+#   hooks run [FOLDER…] check the project around each folder, or around the current one.
+#                        The shell code calls it, and any other tool can.
+#   hooks agent-run      check the projects a coding agent works in. The plugin in
+#                        plugins/asimov calls it after every shell command of the agent.
 
 ASIMOV_HOOK_TOOLS=()
+ASIMOV_HOOK_PROJECTS=()
+ASIMOV_HOOK_SHALLOW=()
 
 # True when $1 can be a hook tool: a command name, optionally with one option. It
 # ends up in code that a shell evaluates, so nothing else is let through.
@@ -240,24 +243,53 @@ check_hook_project_once() {
     ASIMOV_HOOK_LOCK=""
 }
 
+# Add project $1 to ASIMOV_HOOK_PROJECTS, unless one that is already there covers it.
+add_hook_project() {
+    local known
+    for known in ${ASIMOV_HOOK_PROJECTS[@]+"${ASIMOV_HOOK_PROJECTS[@]}"}; do
+        [[ "${1}/" == "${known}"/* ]] && return 0
+    done
+    ASIMOV_HOOK_PROJECTS+=("$1")
+}
+
+# Check every project in ASIMOV_HOOK_PROJECTS, and every folder in ASIMOV_HOOK_SHALLOW
+# only two levels deep. Every hook ends up here.
+check_hook_projects() {
+    apply_new_install_defaults
+    build_find_skip_params
+    build_find_vendor_params
+    local project
+    for project in ${ASIMOV_HOOK_PROJECTS[@]+"${ASIMOV_HOOK_PROJECTS[@]}"}; do
+        check_hook_project_once "$project"
+    done
+    # An agent hook runs after every command, and a folder that is no repository can
+    # hold all of your projects.
+    for project in ${ASIMOV_HOOK_SHALLOW[@]+"${ASIMOV_HOOK_SHALLOW[@]}"}; do
+        check_hook_project_once "$project" 2
+    done
+    [[ -n "$ASIMOV_QUIET" ]] || print_exclusion_summary
+    return 0
+}
+
 cmd_hooks_run() {
     load_data
     resolve_scan_dirs
 
-    local project
-    project="$(hook_project "$PWD")"
-    if [[ -z "$project" ]]; then
+    [[ ${#ASIMOV_HOOKS_FOLDERS[@]} -gt 0 ]] || ASIMOV_HOOKS_FOLDERS=("$PWD")
+    local folder project
+    for folder in "${ASIMOV_HOOKS_FOLDERS[@]}"; do
+        if [[ ! -d "$folder" ]]; then
+            msg_error "asimov hooks run: not a folder: '${folder}'"
+            return 1
+        fi
+        project="$(hook_project "$(absolute_dir "$folder")")"
+        [[ -z "$project" ]] || add_hook_project "$project"
+    done
+    if [[ ${#ASIMOV_HOOK_PROJECTS[@]} -eq 0 ]]; then
         [[ -n "$ASIMOV_QUIET" ]] || msg_hint "No project to check here. To check everything, run 'asimov'."
         return 0
     fi
-
-    apply_new_install_defaults
-    build_find_skip_params
-    build_find_vendor_params
-    check_hook_project_once "$project"
-
-    [[ -n "$ASIMOV_QUIET" ]] || print_exclusion_summary
-    return 0
+    check_hook_projects
 }
 
 # Print the folders of every worktree of the git repository at $1, the main one first.
@@ -285,17 +317,17 @@ git_worktrees() {
     done
 }
 
-# Add the project around folder $1 to ASIMOV_AGENT_PROJECTS, with every worktree of
+# Add the project around folder $1 to ASIMOV_HOOK_PROJECTS, with every worktree of
 # its repository: an agent often works in one that it does not tell us about.
 #
-# Outside git a folder counts only when $2 is set, and goes to ASIMOV_AGENT_FOLDERS.
+# Outside git a folder counts only when $2 is set, and goes to ASIMOV_HOOK_SHALLOW.
 add_agent_projects() {
-    local dir project worktree known
+    local dir project worktree
     dir="$(absolute_dir "$1")"
     project="$(hook_project "$dir")"
     [[ -n "$project" ]] || return 0
     if [[ ! -e "${project}/.git" ]]; then
-        [[ -z "${2:-}" ]] || ASIMOV_AGENT_FOLDERS+=("$project")
+        [[ -z "${2:-}" ]] || ASIMOV_HOOK_SHALLOW+=("$project")
         return 0
     fi
 
@@ -307,11 +339,7 @@ add_agent_projects() {
             # Without .git it is a stale entry, whose folder now is something else.
             [[ -n "$worktree" && -e "${worktree}/.git" ]] || continue
         fi
-        # The check of a project covers everything inside it.
-        for known in ${ASIMOV_AGENT_PROJECTS[@]+"${ASIMOV_AGENT_PROJECTS[@]}"}; do
-            [[ "${worktree}/" == "${known}"/* ]] && continue 2
-        done
-        ASIMOV_AGENT_PROJECTS+=("$worktree")
+        add_hook_project "$worktree"
     done < <(git_worktrees "$project"; printf '%s\n' "$project")
 }
 
@@ -328,9 +356,6 @@ json_value() {
 # existing files and folders, because `cd ../other && npm i` works in a project
 # that the agent does not report.
 find_agent_projects() {
-    ASIMOV_AGENT_PROJECTS=()
-    ASIMOV_AGENT_FOLDERS=()
-
     # Cursor leaves cwd empty and names the open folders instead.
     local cwds=() dir count i
     dir="$(json_value "$1" cwd)"
@@ -401,23 +426,8 @@ cmd_hooks_agent_run() {
     load_data
     resolve_scan_dirs
     find_agent_projects "$event"
-    [[ $(( ${#ASIMOV_AGENT_PROJECTS[@]} + ${#ASIMOV_AGENT_FOLDERS[@]} )) -gt 0 ]] || return 0
-
-    apply_new_install_defaults
-    build_find_skip_params
-    build_find_vendor_params
-    local dir
-    for dir in ${ASIMOV_AGENT_PROJECTS[@]+"${ASIMOV_AGENT_PROJECTS[@]}"}; do
-        check_hook_project_once "$dir"
-    done
-    # Two levels only: this runs after every command, and a folder that is no
-    # repository can hold all of your projects.
-    for dir in ${ASIMOV_AGENT_FOLDERS[@]+"${ASIMOV_AGENT_FOLDERS[@]}"}; do
-        check_hook_project_once "$dir" 2
-    done
-
-    [[ -n "$ASIMOV_QUIET" ]] || print_exclusion_summary
-    return 0
+    [[ $(( ${#ASIMOV_HOOK_PROJECTS[@]} + ${#ASIMOV_HOOK_SHALLOW[@]} )) -gt 0 ]] || return 0
+    check_hook_projects
 }
 
 cmd_hooks() {

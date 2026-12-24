@@ -4,13 +4,16 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "0 5 * * 1"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
-# A newer push to the same ref supersedes an in-flight run.
+# A newer push to the same ref supersedes an in-flight run, but not the weekly one.
 concurrency:
-  group: tests-${{ github.ref }}
+  group: tests-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -32,10 +35,18 @@ jobs:
   # last GPLv2 release, or a modern 5.x from Homebrew. The two disagree on array
   # and IFS semantics, so both are tested.
   #
+  # Maintainers run `make verify` on their own Mac, because GitHub often has no Mac
+  # free. These jobs cover what that cannot: older macOS versions, once a week, and
+  # pull requests from forks before a maintainer has read them. They block nothing.
+  #
   # Every cell runs concurrently, and fail-fast is off so one failing combination
   # cannot hide the others.
   test:
     name: ${{ matrix.os }} / bash ${{ matrix.bash }}
+    if: >-
+      github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name != github.repository)
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
