@@ -162,7 +162,7 @@ because no single module is a complete program.
 
 1. **Develop** on a branch → **PR into `main`**. CI must pass. Contributors do not need to sign their commits.
 2. **Merge** to `main`.
-3. **`make release`** tags `vX.Y.Z` (signed) → GitHub Actions publishes the release + the `asimov-X.Y.Z.tar.gz` asset.
+3. **`make release`** tags `vX.Y.Z` (signed) → GitHub Actions publishes the release + the `asimov-X.Y.Z.tar.gz` asset. The tests run on your Mac before the tag is made (`make release` runs `make check`), not again on GitHub.
 4. **Homebrew** autobumps `brew install asimov` on its own (~3h later). Nothing to do.
 
 Version = SemVer: new feature → **minor**, bug fix → **patch**. Pre-releases: `make release-beta` (GitHub pre-release; Homebrew ignores it). Details below.
