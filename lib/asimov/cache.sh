@@ -195,18 +195,32 @@ prune_path_cache() {
 }
 
 # Print the Time Machine status of each newline-separated path, one per line and
-# in the same order: "[Excluded", "[Included" or "[UNKNOWN". One batched
-# `tmutil isexcluded` call (xargs splits it only past the argument limit).
-# tmutil prints symlinks resolved, so lines are matched to paths by position,
-# never by path text. Prints nothing and returns 1 when the output does not
-# line up with the input, e.g. when tmutil cannot read exclusions at all.
+# in the same order: "[Excluded", "[Included", "[UNKNOWN", or "[UNREADABLE" for a
+# path that needs Full Disk Access. One batched `tmutil isexcluded` call, which
+# xargs splits only past the argument limit. tmutil prints symlinks resolved, so
+# lines are matched to paths by position, never by path text. Prints nothing and
+# returns 1 when the output does not line up with the input, e.g. when tmutil
+# cannot read exclusions at all.
+#
+# tmutil exits 80 at the first path it may not read, such as another app's data
+# without Full Disk Access, and says nothing about the paths after it (#171). The
+# wrapper marks that path and stops xargs with 255; the loop goes on after it.
 tmutil_statuses() {
-    local paths="$1" statuses
-    statuses="$(printf '%s\n' "$paths" | tr '\n' '\0' \
-        | xargs -0 tmutil isexcluded 2>/dev/null | grep '^\[' | cut -d ']' -f1 || true)"
+    local rest="$1" statuses="" part
+    while [[ -n "$rest" ]]; do
+        # shellcheck disable=SC2016  # expanded by the inner sh
+        part="$(printf '%s\n' "$rest" | tr '\n' '\0' | xargs -0 /bin/sh -c '
+                tmutil isexcluded "$@"
+                [ $? -ne 80 ] || { echo "[UNREADABLE]"; exit 255; }' sh 2>/dev/null \
+            | grep '^\[' | cut -d ']' -f1 || true)"
+        [[ -n "$part" ]] || break
+        statuses="${statuses}${part}"$'\n'
+        [[ "$part" == *'[UNREADABLE' ]] || break
+        rest="$(printf '%s\n' "$rest" | sed "1,$(printf '%s\n' "$part" | wc -l | tr -d ' ')d")"
+    done
     [[ -n "$statuses" \
-        && "$(printf '%s\n' "$statuses" | wc -l)" -eq "$(printf '%s\n' "$paths" | wc -l)" ]] || return 1
-    printf '%s\n' "$statuses"
+        && "$(printf '%s' "$statuses" | wc -l)" -eq "$(printf '%s\n' "$1" | wc -l)" ]] || return 1
+    printf '%s' "$statuses"
 }
 
 # Print the excluded-state paths that Time Machine hasn't stopped excluding.
@@ -237,16 +251,17 @@ verified_excluded_state() {
 
 # Print the failed-state paths of one kind, "read-only" or "writable", that still
 # exist. The kind is looked up now, not stored, so it also holds for entries
-# written by older versions. A read-only directory can never be excluded. A
-# writable one failed on a tmutil error, usually macOS privacy protection during
-# a scheduled run, and can succeed in a run that has access (#140).
+# written by older versions. A read-only directory can never be excluded. Any
+# other failed on a tmutil error, usually macOS privacy protection, and can
+# succeed in a run that has access (#140). Privacy protection denies reading as
+# well as writing, so only a readable directory counts as read-only (#171).
 failed_paths() {
     local path kind
     cache_readable "$ASIMOV_FAILED_STATE" || return 0
     while IFS= read -r path; do
         [[ -d "$path" ]] || continue
         kind=read-only
-        [[ -w "$path" ]] && kind=writable
+        [[ -w "$path" || ! -r "$path" ]] && kind=writable
         [[ "$kind" == "$1" ]] && printf '%s\n' "$path"
     done < <(sort -u "$ASIMOV_FAILED_STATE")
     return 0

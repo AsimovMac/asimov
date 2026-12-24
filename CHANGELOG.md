@@ -12,6 +12,11 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 
 ### Fixed
 
+- `asimov list` no longer fails when Time Machine will not report on some directories, such as
+  another app's caches without Full Disk Access. It lists the rest and says how many it left out.
+- `asimov doctor` now reports those directories. They were taken for read-only ones, so it said
+  nothing and later runs never retried them ([#171](https://github.com/AsimovMac/asimov/issues/171)).
+
 ### Removed
 
 ## [0.14.0] — 2026-12-24

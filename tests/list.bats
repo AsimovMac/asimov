@@ -74,3 +74,36 @@ extra = ~/build-cache"
   [[ "$status" -eq 1 && -z "$output" ]] || return 1
   [[ "$stderr" == *"asimov doctor"* ]]
 }
+
+@test "list skips directories tmutil will not report on, and says so" {
+  create_project "Code/aaa" "package.json" "node_modules"
+  create_project "Code/api" "composer.json" "vendor"
+  create_project "Code/mid" "package.json" "node_modules"
+  create_project "Code/web" "package.json" "node_modules"
+  run_asimov
+  export ASIMOV_TEST_TMUTIL_PROTECTED_PATHS="${TEST_TEMP_DIR}/.tmutil_protected_paths"
+  # The first one too: tmutil then prints no status at all.
+  printf '%s\n' "${HOME}/Code/aaa/node_modules" "${HOME}/Code/mid/node_modules" \
+    > "$ASIMOV_TEST_TMUTIL_PROTECTED_PATHS"
+
+  run_list
+  [[ "$status" -eq 0 ]] || return 1
+  [[ "$output" == "${HOME}/Code/api/vendor"$'\n'"${HOME}/Code/web/node_modules" ]] || return 1
+  [[ "$stderr" == *"Left out 2 directories"* ]]
+}
+
+@test "a directory that can be neither read nor written is reported, not called read-only" {
+  create_project "Code/api" "composer.json" "vendor"
+  export ASIMOV_TEST_TMUTIL_PROTECTED_PATHS="${TEST_TEMP_DIR}/.tmutil_protected_paths"
+  printf '%s\n' "${HOME}/Code/api/vendor" > "$ASIMOV_TEST_TMUTIL_PROTECTED_PATHS"
+  chmod 000 "${HOME}/Code/api/vendor"
+
+  run_asimov
+  local scan_output="$output"
+  run "${ASIMOV_CMD[@]}" doctor
+  chmod 755 "${HOME}/Code/api/vendor"
+
+  [[ "$scan_output" == *"failed to exclude"* ]] || return 1
+  [[ "$scan_output" != *"read-only"* ]] || return 1
+  [[ "$output" == *"could not exclude these directories"* ]]
+}

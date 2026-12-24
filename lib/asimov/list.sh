@@ -40,6 +40,12 @@ cmd_list() {
         msg_error "asimov list: tmutil could not read the exclusions. Run 'asimov doctor'."
         return 1
     fi
+    local unreadable
+    unreadable="$(printf '%s\n' "$statuses" | grep -c '^\[UNREADABLE' || true)"
+    if [[ "$unreadable" -gt 0 ]]; then
+        msg_warn "Left out ${unreadable} directories that Time Machine would not report on."
+        msg_hint "Run from a terminal with Full Disk Access to include them."
+    fi
     listed="$(paste -d '\t' <(printf '%s\n' "$statuses") <(printf '%s\n' "$paths") \
         | awk -F '\t' '$1 == "[Excluded" { sub(/^[^\t]*\t/, ""); print }' | dedup_nested_paths)"
     if [[ -z "$listed" ]]; then

@@ -162,16 +162,18 @@ exclude_paths_from_stdin() {
         # read-only directory can never be excluded — tmutil fails with
         # "Error (-20)" / EINVAL. The common case is Go's module cache, which is
         # deliberately 0555. Check first: addexclusion costs ~11s even when it fails.
-        if [[ ! -w "$path" ]]; then
+        if [[ ! -w "$path" && -r "$path" ]]; then
             msg_warn "${path}: read-only, cannot be excluded — skipping."
             [[ -z "$ASIMOV_NO_WRITE_CACHE" ]] && append_state "$path" "$ASIMOV_FAILED_STATE"
             continue
         fi
         # The path exists, so [UNKNOWN] means macOS privacy protection hides it from
-        # this run, and addexclusion fails too: skip the slow call. Either failure is
+        # this run, and addexclusion fails too: skip the slow call. The same holds for
+        # [UNREADABLE] and a directory that can be neither read nor written. Each failure is
         # recorded for `asimov doctor`, and the next run tries again.
         # tmutil prints its POSIXError dump to stdout, not stderr — silence both.
-        if [[ "$status" == '[UNKNOWN' ]] || ! tmutil addexclusion "${path}" >/dev/null 2>&1; then
+        if [[ "$status" == '[UNKNOWN' || "$status" == '[UNREADABLE' ]] || [[ ! -r "$path" && ! -w "$path" ]] \
+            || ! tmutil addexclusion "${path}" >/dev/null 2>&1; then
             msg_warn "${path}: failed to exclude (tmutil error), skipping."
             [[ -z "$ASIMOV_NO_WRITE_CACHE" ]] && append_state "$path" "$ASIMOV_FAILED_STATE"
             continue
