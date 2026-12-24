@@ -77,6 +77,10 @@ This means: exclude `.zig-cache/` only when `build.zig` exists in the same direc
 
 The same applies to global caches ([`data/fixed-dirs.tsv`](data/fixed-dirs.tsv)) and skipped directories ([`data/skip-paths.tsv`](data/skip-paths.tsv)). Paths in those two are **relative to the home directory** — write `.npm/_cacache`, not `~/.npm/_cacache`. One test also tries every row of `fixed-dirs.tsv`.
 
+## Build it for everyone
+
+If only your setup needs it, use the [config file](README.md#configuration). If a tool needs special code, first look for one general way that covers the others too.
+
 ## Commit conventions
 
 This project uses [Conventional Commits](https://www.conventionalcommits.org/). Format your commits as:
