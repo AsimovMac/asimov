@@ -1,0 +1,107 @@
+# Hook tool entity — after one of these commands, the hook of `asimov hooks` checks
+# the project. The name is matched, not the subcommand: `npm i`, `npm ci` and
+# `npm run build` all count.
+#
+# Fields (tab-separated):
+#   tool        command name, optionally with the one option it needs (python -m)
+#   ecosystem   as in sentinels.tsv, or `wrapper` for tools that run other tools
+#   note        free text, optional
+#
+# Every ecosystem of sentinels.tsv needs a tool here, except godot (its editor
+# writes the folder) and rust (cargo excludes `target` from Time Machine itself).
+#
+# Not here on purpose: git (a fresh clone has no dependencies yet), and docker,
+# pre-commit and prek (they install nothing into the project folder).
+#
+# Blank lines and lines starting with # are ignored. Keep this file sorted by
+# ecosystem, so related entries stay together.
+
+# tool	ecosystem	note
+cdk	aws
+
+clj	clojure
+clojure	clojure
+lein	clojure
+shadow-cljs	clojure
+
+dart	dart
+flutter	dart
+fvm	dart	Flutter version manager
+
+dotnet	dotnet
+
+mix	elixir
+
+elm	elm
+
+go	go
+
+gradle	gradle
+gradlew	gradle	wrapper script in the project
+
+stack	haskell
+
+mvn	java
+mvnw	java	wrapper script in the project
+
+bower	javascript
+bun	javascript
+bunx	javascript
+corepack	javascript
+moon	javascript
+next	javascript
+ng	javascript	Angular
+ni	javascript	picks the right package manager
+npm	javascript
+npx	javascript
+nuxt	javascript
+nx	javascript
+parcel	javascript
+pnpm	javascript
+pnpx	javascript
+turbo	javascript
+vite	javascript
+yarn	javascript
+
+dune	ocaml
+
+composer	php
+
+nox	python
+pdm	python
+pip	python
+pip3	python
+poetry	python
+python -m	python	python -m venv, python -m build
+python3 -m	python
+tox	python
+uv	python
+uvx	python
+virtualenv	python
+
+R	r
+Rscript	r
+
+bundle	ruby
+
+sbt	scala
+
+direnv	shell
+
+carthage	swift
+pod	swift	CocoaPods
+swift	swift
+xcodebuild	swift
+
+terraform	terraform
+terragrunt	terraform
+tofu	terraform	OpenTofu
+
+vagrant	vagrant
+
+just	wrapper
+make	wrapper
+mise	wrapper
+task	wrapper
+
+zig	zig

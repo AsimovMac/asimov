@@ -306,7 +306,7 @@ doctor_check_data() {
     doctor_heading 'Data'
 
     local file name missing=0
-    for name in sentinels fixed-dirs app-caches skip-paths; do
+    for name in sentinels fixed-dirs app-caches skip-paths hook-tools; do
         file="${ASIMOV_DATA}/${name}.tsv"
         if [[ ! -r "$file" ]]; then
             missing=$((missing + 1))

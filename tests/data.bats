@@ -160,6 +160,30 @@ data_rows() {
 }
 
 # =============================================================================
+# hook-tools.tsv
+# =============================================================================
+
+@test "hook-tools.tsv: every row has a tool that fits in the shell code, and an ecosystem" {
+  local bad
+  bad="$(data_rows hook-tools.tsv | awk -F'\t' 'NF < 2 || $2 == "" || $1 !~ /^[A-Za-z0-9_][A-Za-z0-9_.+-]*( -[A-Za-z]+)?$/')"
+  [[ -z "$bad" ]] || { echo "Bad rows (spaces instead of tabs?):" >&2; echo "$bad" >&2; return 1; }
+}
+
+@test "hook-tools.tsv: no duplicate tools" {
+  local dupes
+  dupes="$(data_rows hook-tools.tsv | awk -F'\t' '{print $1}' | sort | uniq -d)"
+  [[ -z "$dupes" ]] || { echo "Duplicate tools:" >&2; echo "$dupes" >&2; return 1; }
+}
+
+@test "hook-tools.tsv: every ecosystem of sentinels.tsv has a tool" {
+  # godot: its editor writes the folder. rust: cargo excludes target itself.
+  local missing
+  missing="$(comm -23 <(data_rows sentinels.tsv | awk -F'\t' '{print $3}' | sort -u) \
+    <({ data_rows hook-tools.tsv | awk -F'\t' '{print $2}'; printf 'godot\nrust\n'; } | sort -u))"
+  [[ -z "$missing" ]] || { echo "Ecosystems without a tool:" >&2; echo "$missing" >&2; return 1; }
+}
+
+# =============================================================================
 # Loader behaviour
 # =============================================================================
 

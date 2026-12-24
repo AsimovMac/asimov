@@ -139,6 +139,7 @@ asimov list   [--quiet]
 asimov prune  [--quiet]
 asimov doctor [--quiet]
 sudo asimov spotlight [--dry-run] [--remove]
+asimov hooks [init <shell> | run]
 ```
 
 
@@ -266,6 +267,32 @@ Spotlight's Privacy list is a system plist that only root can read or write, whi
 Root rights are used for that system plist only. Asimov reads and writes its own files in `~/.cache/asimov` as you, not as root.
 
 Before writing, Asimov copies `VolumeConfiguration.plist` to `~/.cache/asimov/spotlight-VolumeConfiguration.plist.bak`, skips paths already in the list, and restarts Spotlight's metadata server (`mds`) only when something changed. Every path it adds is recorded, and `--remove` deletes exactly those entries and nothing you added yourself.
+
+### `asimov hooks`
+
+Checks a project right after a command that can create dependency folders, such as `npm install`, instead of waiting for the next scheduled run. It is off until you add the line for your shell and open a new terminal:
+
+| Shell | File | Line |
+| --- | --- | --- |
+| zsh | `~/.zshrc` | `eval "$(asimov hooks init zsh)"` |
+| bash | `~/.bashrc`, or `~/.bash_profile` for Terminal on macOS | `eval "$(asimov hooks init bash)"` |
+| fish | `~/.config/fish/config.fish` | `asimov hooks init fish \| source` |
+
+Asimov never edits these files. To turn the hook off, remove the line.
+
+After a matching command the shell starts `asimov hooks run` in the background and gives you the prompt at once. That checks one project: the git repository or worktree you are in, or the current folder outside git. It does not go through your home folder or the global caches, it finds folders such as `.venv` that Spotlight misses, and it keeps to your [`[scan]`](#scan-more-than-your-home-directory) and [`[skip_paths]`](#skip-parts-of-your-home-directory) settings. In your home folder itself it does nothing.
+
+The hook goes by the name of the command, so `npm i`, `npm ci` and `npm run build` all count, also after `&&` or `sudo`. The list is [`data/hook-tools.tsv`](data/hook-tools.tsv). Change it in the [config file](#configuration), then open a new terminal:
+
+```ini
+[hooks]
+extra    = mytool                # one "extra =" line per command
+disabled = make
+```
+
+- An alias counts in zsh. In bash and fish, add its name as `extra`.
+- With `HISTCONTROL=ignorespace` or `ignoredups`, bash does not show the hook a command that it leaves out of the history.
+- The hook sees only what you type in a terminal, not what an editor or IDE runs. Keep the [schedule](#schedule) for the rest.
 
 ## Schedule
 

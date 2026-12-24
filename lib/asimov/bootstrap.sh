@@ -161,9 +161,10 @@ init_temp_files() {
     ASIMOV_SIZE_LOG="${ASIMOV_TMP}/sizes"
     ASIMOV_EXCLUDED_CACHE="${ASIMOV_TMP}/excluded"
     ASIMOV_PATH_CACHE_TMP=""
+    ASIMOV_HOOK_LOCK=""
     trap 'asimov_status=$?
         [[ -n "${ASIMOV_FINISHED:-}" || $asimov_status -ne 0 ]] || asimov_status=1
-        rm -rf "$ASIMOV_TMP" "$ASIMOV_PATH_CACHE_TMP"
+        rm -rf "$ASIMOV_TMP" "$ASIMOV_PATH_CACHE_TMP" "$ASIMOV_HOOK_LOCK"
         exit $asimov_status' EXIT
     : > "$ASIMOV_SIZE_LOG"
     : > "$ASIMOV_EXCLUDED_CACHE"
