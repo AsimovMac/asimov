@@ -15,15 +15,13 @@ concurrency:
 
 jobs:
   # Shellcheck is interpreter-independent, so it runs once rather than once per
-  # matrix cell, in parallel with the test jobs.
+  # matrix cell, in parallel with the test jobs. On Linux, which has shellcheck
+  # preinstalled and does not queue for a Mac.
   lint:
     name: shellcheck
-    runs-on: macos-15
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-
-      - name: Install shellcheck
-        run: brew list shellcheck >/dev/null 2>&1 || brew install shellcheck
 
       - name: Run shellcheck
         run: make lint
