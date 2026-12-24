@@ -323,6 +323,13 @@ doctor_check_data() {
     # must survive a broken install, so it checks before loading rather than after.
     load_data
     doctor_ok "${#ASIMOV_SENTINEL_DIR[@]} sentinels, ${#ASIMOV_FIXED_DIRS[@]} fixed directories, ${#ASIMOV_APP_CACHE_DIRS[@]} app caches (${ASIMOV_DATA})"
+    if [[ "$ASIMOV_ENV_DIRS_COUNT" -gt 0 ]]; then
+        doctor_ok "${ASIMOV_ENV_DIRS_COUNT} of them found through environment variables"
+    fi
+    if [[ "$ASIMOV_CONFIG_FIXED_DIRS_ENABLED" == "true" \
+        && ! -e "$ASIMOV_ENV_STATE" && -n "$(current_env_records)" ]]; then
+        doctor_note "the scheduled run has not seen your variables yet — run 'asimov' once in a terminal"
+    fi
     return 0
 }
 

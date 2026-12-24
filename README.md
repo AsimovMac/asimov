@@ -410,6 +410,8 @@ extra   = ~/golang/pkg/mod       # e.g. a Go module cache under a custom GOPATH
 extra   = ~/Library/Application Support/Google/Chrome/*/Service Worker/CacheStorage
 ```
 
+If you moved a cache with an environment variable (`CARGO_HOME`, `OLLAMA_MODELS`, `GRADLE_USER_HOME`, `XDG_DATA_HOME`, …), Asimov finds it too. The variables it knows are in the last column of [`data/fixed-dirs.tsv`](data/fixed-dirs.tsv). The scheduled run does not see your shell's variables, so a run from a terminal saves the ones on that list to `~/.cache/asimov/env`. After you move a cache, run `asimov` once.
+
 Some folders in the built-in list can be downloaded again, but not exactly as you left them. After you restore a backup, simulators and emulators start empty, and you install your editor extensions and the global packages of nvm, pyenv and mise again. To keep those in your backups, leave out `enabled = true` and name only the folders you want with `extra`.
 
 Models that Ollama and Hugging Face download are part of the built-in list (`~/.ollama/models` and `~/.cache`). LM Studio and oMLX are not, because you can also keep models you made yourself in their folders. If you can download everything in there again, add them:

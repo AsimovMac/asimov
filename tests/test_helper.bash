@@ -19,6 +19,14 @@ setup() {
   done < <(printf '%s\n' "${PATH//:/$'\n'}")
   export PATH="$clean_path"
 
+  # Never read the developer's own variables from a test.
+  local var
+  while IFS= read -r var; do
+    unset "$var"
+  done < <(awk -F'\t' '!/^#/ { print $4 }' "${BATS_TEST_DIRNAME}/../data/fixed-dirs.tsv" | tr ' ' '\n' | sed 's|/.*||; /^$/d')
+  unset SUDO_USER
+  export ASIMOV_INTERACTIVE=0
+
   # Never read the real system schedules from a test.
   ASIMOV_DOCTOR_DAEMONS_DIR="${TEST_TEMP_DIR}/LaunchDaemons"
   export ASIMOV_DOCTOR_DAEMONS_DIR

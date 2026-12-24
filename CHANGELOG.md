@@ -8,6 +8,10 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 
 ### Added
 
+- With `[fixed_dirs] enabled = true`, caches moved with environment variables such as
+  `CARGO_HOME`, `OLLAMA_MODELS` or `XDG_DATA_HOME` are excluded too. A run from a terminal
+  remembers them for the scheduled run.
+
 ### Changed
 
 ### Fixed

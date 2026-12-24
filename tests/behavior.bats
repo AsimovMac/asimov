@@ -173,7 +173,8 @@ extra = ~/Music"
   while IFS=$'\t' read -r path _ || [[ -n "$path" ]]; do
     [[ -z "$path" || "$path" == '#'* ]] && continue
     mkdir -p "${HOME}/${path}"
-    expected+=("${HOME}/${path}")
+    # Covered by the row for .cache itself.
+    [[ "$path" == .cache/* ]] || expected+=("${HOME}/${path}")
   done < "${BATS_TEST_DIRNAME}/../data/fixed-dirs.tsv"
   # Installed programs next to a cache cannot be downloaded again as one.
   mkdir -p "${HOME}/.cargo/bin" "${HOME}/.pub-cache/bin"

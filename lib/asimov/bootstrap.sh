@@ -179,6 +179,7 @@ init_root_paths() {
     readonly ASIMOV_ROOT
     readonly ASIMOV_CACHE_DIR="${ASIMOV_ROOT}/.cache/asimov"
     readonly ASIMOV_EXCLUDED_STATE="${ASIMOV_CACHE_DIR}/excluded"
+    readonly ASIMOV_ENV_STATE="${ASIMOV_CACHE_DIR}/env"
     readonly ASIMOV_FAILED_STATE="${ASIMOV_CACHE_DIR}/failed"
     readonly ASIMOV_BLIND_SPOTS="${ASIMOV_CACHE_DIR}/blind_spots"
     readonly ASIMOV_PATH_CACHE="${ASIMOV_CACHE_DIR}/paths"
