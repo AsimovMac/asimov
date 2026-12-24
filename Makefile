@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help test test-system-bash lint check install uninstall exclusions version prep-release release release-beta verify-release
+.PHONY: help test test-system-bash lint check verify install uninstall exclusions version prep-release release release-beta verify-release
 
 # Which GitHub repo + git remote releases target. Defaults to the project's home
 # (AsimovMac/asimov). Pinning GH_REPO to $(REPO) stops another configured remote
@@ -39,10 +39,13 @@ test-system-bash: ## Run Bats tests under the macOS system bash (3.2), as shippe
 
 lint: ## Run Shellcheck on all shell scripts
 	@shellcheck -x --source-path=. bin/asimov
-	@shellcheck scripts/install.sh scripts/install-remote.sh scripts/uninstall.sh scripts/prep-release.sh scripts/release-notes.sh scripts/test.sh tests/test_helper.bash tests/bin/tmutil tests/bin/mdfind tests/bin/launchctl tests/bin/loginshell tests/bin/sudo
+	@shellcheck scripts/install.sh scripts/install-remote.sh scripts/uninstall.sh scripts/prep-release.sh scripts/release-notes.sh scripts/test.sh scripts/verify.sh tests/test_helper.bash tests/bin/tmutil tests/bin/mdfind tests/bin/launchctl tests/bin/loginshell tests/bin/sudo
 	@shellcheck -S warning tests/*.bats
 
 check: test lint ## Run tests and linting
+
+verify: ## Test the pushed commit under both bashes and report it to GitHub (maintainers)
+	@scripts/verify.sh
 
 
 ## —————————— 📦 Installation ——————————————————————————————————
@@ -66,7 +69,7 @@ uninstall: ## Uninstall Asimov and remove its launchd schedule (PREFIX=/some/fol
 prep-release: ## Prepare a release PR (bump version, promote CHANGELOG, branch+commit). Usage: make prep-release VERSION=X.Y.Z
 	@VERSION="$(VERSION)" scripts/prep-release.sh
 
-release: check ## Tag and push a stable release — GitHub Actions will create the release
+release: verify ## Tag and push a stable release — GitHub Actions will create the release
 	@set -e; \
 	if [ -n "$$(git status --porcelain)" ]; then echo "error: working tree not clean"; exit 1; fi; \
 	BRANCH=$$(git rev-parse --abbrev-ref HEAD); \
