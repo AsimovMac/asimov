@@ -27,6 +27,7 @@ make check
 | `make test-system-bash` | Run the suite under the macOS system bash (3.2) |
 | `make lint` | Run [ShellCheck](https://www.shellcheck.net/) on all shell scripts |
 | `make check` | Run both tests and linting |
+| `make verify` | Maintainers: test the pushed commit under both bashes and report it to GitHub |
 | `make version` | Print asimov version |
 | `make exclusions` | List all paths excluded from Time Machine (requires sudo) |
 
@@ -47,7 +48,7 @@ make test-system-bash        # or: make test BASH_BIN=/bin/bash
 
 Bats itself always needs a newer bash (`brew install bash`): under 3.2 a failing `[[ ]]` that is not the last line of a test is ignored. `make test` stops if it finds only 3.2.
 
-CI runs the full matrix (both macOS versions × both bash versions) on every PR, so it will catch this either way, but the local target is faster than a round trip.
+CI runs the full matrix (both macOS versions × both bash versions) on PRs from forks, so it will catch this either way, but the local target is faster than a round trip.
 
 Tests can also run concurrently, which needs GNU parallel:
 
@@ -76,6 +77,10 @@ This is the most common type of contribution, and it needs no bash: sentinels li
 This means: exclude `.zig-cache/` only when `build.zig` exists in the same directory. Glob metacharacters are allowed in the sentinel, e.g. `DerivedData	*.xcodeproj`.
 
 The same applies to global caches ([`data/fixed-dirs.tsv`](data/fixed-dirs.tsv)) and skipped directories ([`data/skip-paths.tsv`](data/skip-paths.tsv)). Paths in those two are **relative to the home directory** — write `.npm/_cacache`, not `~/.npm/_cacache`. One test also tries every row of `fixed-dirs.tsv`.
+
+## Build it for everyone
+
+If only your setup needs it, use the [config file](README.md#configuration). If a tool needs special code, first look for one general way that covers the others too.
 
 ## Commit conventions
 
@@ -139,6 +144,7 @@ tests/
   list.bats             # Tests for the list subcommand
   plist.bats            # Tests for the LaunchAgent plist
   root.bats             # Tests for runs as root, with a mock sudo
+  verify.bats           # Tests for scripts/verify.sh
   test_helper.bash      # Shared setup/teardown and assertions
   bin/tmutil            # Mock tmutil for testing
   bin/mdfind            # Mock mdfind for testing
@@ -146,6 +152,7 @@ scripts/
   install.sh            # Local installation script
   install-remote.sh     # Curl-based remote installer
   uninstall.sh          # Uninstallation script
+  verify.sh             # Tests a commit on your Mac and reports it to GitHub
 Makefile                # Build targets (test, lint, check, install, uninstall)
 ```
 
@@ -166,12 +173,17 @@ because no single module is a complete program.
 
 1. **Develop** on a branch → **PR into `main`**. CI must pass. Contributors do not need to sign their commits.
 2. **Merge** to `main`.
-3. **`make release`** tags `vX.Y.Z` (signed) → GitHub Actions publishes the release + the `asimov-X.Y.Z.tar.gz` asset. The tests run on your Mac before the tag is made (`make release` runs `make check`), not again on GitHub.
+3. **`make release`** tags `vX.Y.Z` (signed) → GitHub Actions publishes the release + the `asimov-X.Y.Z.tar.gz` asset. The tests run on your Mac before the tag is made (`make release` runs `make verify`), not again on GitHub.
 4. **Homebrew** autobumps `brew install asimov` on its own (~3h later). Nothing to do.
 
 Version = SemVer: new feature → **minor**, bug fix → **patch**. Pre-releases: `make release-beta` (GitHub pre-release; Homebrew ignores it). Details below.
 
-`main` is protected: PR required (squash merge, which GitHub signs) + `shellcheck` and the `macos-15` tests (system and Homebrew bash) must pass. The `macos-26` tests also run but do not block a merge, because GitHub often has no macOS 26 runner free. The `Retry` workflow restarts jobs that never got a Mac, up to 5 attempts. Admins can merge a PR without the Mac checks, after both `make test` and `make test-system-bash` pass locally. The flow below respects all of that.
+`main` is protected: PR required (squash merge, which GitHub signs), and two checks must pass:
+
+- `shellcheck` runs on GitHub.
+- `mac tests` comes from your Mac: push the branch, then run `make verify`. For a contributor's PR, read the code first, then `gh pr checkout <PR#> && make verify`. A new commit needs a new run.
+
+GitHub's own Macs test macOS 15 and 26 every week and on PRs from forks. They do not block a merge, because GitHub often has no Mac free. The `Retry` workflow restarts jobs that never got a Mac, up to 5 attempts. To start a run by hand: `gh workflow run Tests`. The flow below respects all of that.
 
 ### One-time setup
 
@@ -183,9 +195,9 @@ Install signing keys (see [SSH-signed commits](#ssh-signed-commits-one-time-per-
 make prep-release VERSION=X.Y.Z              # branch, bump version, promote CHANGELOG, run check, commit
 git push -u origin release/X.Y.Z
 gh pr create --base main --fill --title "docs: release X.Y.Z"
+make verify                                  # tests on your Mac, reports to GitHub
 gh pr checks <PR#> --watch --fail-fast
 
-# After the PR is merged:
 gh pr merge <PR#> --squash --delete-branch
 git checkout main && git pull --ff-only
 

@@ -19,6 +19,16 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 
 ### Removed
 
+## [0.14.1] — 2026-12-24
+
+### Fixed
+
+- `asimov list` no longer fails when Time Machine will not report on some directories, such as
+  another app's caches without Full Disk Access. It lists the rest and says how many it left out.
+- `asimov doctor` now reports those directories. They were taken for read-only ones, so it said
+  nothing and later runs never retried them.
+  Thanks @jag-k ([#171](https://github.com/AsimovMac/asimov/issues/171)).
+
 ## [0.14.0] — 2026-12-24
 
 This release is about the big folders you can simply download again. Asimov knows a lot more of
@@ -576,7 +586,8 @@ v0.8.0, after a `v0.9.0-beta.1`/`beta.2` testing round.
 Initial public release.
 
 
-[Unreleased]: https://github.com/AsimovMac/asimov/compare/v0.14.0...main
+[Unreleased]: https://github.com/AsimovMac/asimov/compare/v0.14.1...main
+[0.14.1]: https://github.com/AsimovMac/asimov/compare/v0.14.0...v0.14.1
 [0.14.0]: https://github.com/AsimovMac/asimov/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/AsimovMac/asimov/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/AsimovMac/asimov/compare/v0.11.0...v0.12.0

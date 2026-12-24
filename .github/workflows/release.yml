@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  # No tests here: `make release` runs `make check` before it tags. Nothing in this
+  # No tests here: `make release` runs `make verify` before it tags. Nothing in this
   # job needs macOS, and GitHub's Macs can take over an hour to become free.
   release:
     runs-on: ubuntu-24.04
