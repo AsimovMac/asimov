@@ -26,7 +26,8 @@ moved a cache. Preview it with `asimov --dry-run`.
 
 - With `[fixed_dirs] enabled = true`, caches moved with environment variables such as
   `CARGO_HOME`, `OLLAMA_MODELS` or `XDG_DATA_HOME` are excluded too. A run from a terminal
-  remembers them for the scheduled run. Thanks @jag-k
+  remembers them for the scheduled run. A variable that points at your home folder, or at a
+  personal folder such as `Documents`, is ignored. Thanks @jag-k
   ([#173](https://github.com/AsimovMac/asimov/pull/173)).
 - `[scan] dirs` and `[scan] extra` accept globs (`*`, `?`, `[...]`), so `dirs = ~/dev-*` covers
   every folder with such a name, also the ones you add later. Thanks @huyz

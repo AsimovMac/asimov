@@ -64,6 +64,15 @@ fixed_dirs_on() {
   refute_excluded "${TEST_TEMP_DIR}/home-link"
 }
 
+@test "a variable that points at a personal folder is ignored, a folder inside it is not" {
+  mkdir -p "${HOME}/Documents/models" "${HOME}/Pictures"
+  fixed_dirs_on
+  XDG_CACHE_HOME="${HOME}/Documents" HF_HUB_CACHE="${HOME}/Pictures/" OLLAMA_MODELS="${HOME}/Documents/models" run_asimov
+  refute_excluded "${HOME}/Documents" || return 1
+  refute_excluded "${HOME}/Pictures" || return 1
+  assert_excluded "${HOME}/Documents/models"
+}
+
 @test "variables are ignored without [fixed_dirs] enabled" {
   mkdir -p "${HOME}/models"
 
