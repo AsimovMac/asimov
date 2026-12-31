@@ -647,6 +647,61 @@ read = true"
   assert_excluded "${HOME}/Documents/My-Project/node_modules"
 }
 
+# A full scan re-checks every exclusion with Time Machine, but a scheduled one may
+# not be allowed to: then what an earlier run excluded is all there is to go by (#180).
+@test "--full-scan does not report an exclusion it cannot check as failed" {
+  create_project "Documents/hidden" "package.json" "node_modules"
+  create_project "Documents/protected" "package.json" "node_modules"
+  run_asimov
+  local hidden="${HOME}/Documents/hidden/node_modules" protected="${HOME}/Documents/protected/node_modules"
+  assert_excluded "$hidden" || return 1
+  assert_excluded "$protected" || return 1
+
+  export ASIMOV_TEST_TMUTIL_UNKNOWN_PATHS="${TEST_TEMP_DIR}/.tmutil_unknown_paths"
+  export ASIMOV_TEST_TMUTIL_PROTECTED_PATHS="${TEST_TEMP_DIR}/.tmutil_protected_paths"
+  echo "$hidden" > "$ASIMOV_TEST_TMUTIL_UNKNOWN_PATHS"
+  echo "$protected" > "$ASIMOV_TEST_TMUTIL_PROTECTED_PATHS"
+
+  # Twice: the first full scan has to pass on what it knew to the second. The
+  # others take the same path without the whole state being cleared.
+  local args
+  for args in --full-scan --full-scan "--full-scan ${HOME}/Documents" --no-cache "--dry-run --full-scan" ""; do
+    # shellcheck disable=SC2086  # deliberate: one or two arguments
+    run_asimov $args
+    [[ "$status" -eq 0 ]] || return 1
+    [[ "$output" != *"failed to exclude"* && "$output" != *"Would exclude"* ]] || return 1
+    refute_failed "$hidden" || return 1
+    refute_failed "$protected" || return 1
+  done
+}
+
+@test "--full-scan still reports a new directory it cannot check as failed" {
+  create_project "Documents/known" "package.json" "node_modules"
+  run_asimov
+  create_project "Documents/new" "package.json" "node_modules"
+  export ASIMOV_TEST_TMUTIL_UNKNOWN_PATHS="${TEST_TEMP_DIR}/.tmutil_unknown_paths"
+  printf '%s\n' "${HOME}/Documents/known/node_modules" "${HOME}/Documents/new/node_modules" \
+    > "$ASIMOV_TEST_TMUTIL_UNKNOWN_PATHS"
+
+  run_asimov --full-scan
+  [[ "$status" -eq 0 ]] || return 1
+  [[ "$output" == *"Documents/new/node_modules: failed to exclude"* ]] || return 1
+  refute_failed "${HOME}/Documents/known/node_modules" || return 1
+  assert_failed "${HOME}/Documents/new/node_modules"
+}
+
+@test "--full-scan excludes a recreated directory again" {
+  create_project "Code/app" "package.json" "node_modules"
+  run_asimov
+  recreate_dir "${HOME}/Code/app/node_modules"
+
+  log_tmutil_calls
+  run_asimov --full-scan
+  [[ "$status" -eq 0 ]] || return 1
+  [[ -n "$(tmutil_calls addexclusion)" ]] || return 1
+  assert_excluded "${HOME}/Code/app/node_modules"
+}
+
 @test "--full-scan clears failed state and retries" {
   create_project "Code/My-Project" "go.mod" "vendor"
 

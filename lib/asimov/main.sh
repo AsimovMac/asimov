@@ -80,6 +80,14 @@ cmd_scan() {
     load_data
     resolve_scan_dirs
 
+    # What earlier runs excluded, for the directories this run may not check with
+    # Time Machine (see exclude_paths_from_stdin). A cached run keeps those entries
+    # itself, in verified_excluded_state.
+    ASIMOV_KNOWN_EXCLUDED=""
+    if [[ -n "$ASIMOV_NO_READ_CACHE" ]]; then
+        ASIMOV_KNOWN_EXCLUDED="$(read_state "$ASIMOV_EXCLUDED_STATE" || true)"
+    fi
+
     # When ignoring cached reads but still writing (e.g. --full-scan / --no-read-cache),
     # clear the append-only state so the rebuilt cache reflects only this run's results.
     # When not writing (--no-cache / --no-write-cache), leave every cache file untouched.

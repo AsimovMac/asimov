@@ -12,6 +12,10 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 
 ### Fixed
 
+- A scheduled `asimov --full-scan` no longer reports directories as failed that an earlier run
+  excluded, when macOS does not let it check them, such as another app's caches without Full Disk
+  Access ([#180](https://github.com/AsimovMac/asimov/issues/180)).
+
 ### Removed
 
 ## [0.14.1] — 2026-12-24
