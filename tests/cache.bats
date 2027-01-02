@@ -187,6 +187,8 @@ extra = ~/Old-*"
 
 # Mark children of $HOME as not indexed by Spotlight, and log every lookup.
 blind_spots() {
+  # As from a terminal: a scheduled run does not search them every time.
+  export ASIMOV_INTERACTIVE=1
   export ASIMOV_TEST_MDFIND_BLIND_SPOTS="${TEST_TEMP_DIR}/blind-spots"
   export ASIMOV_TEST_MDFIND_PROBES="${TEST_TEMP_DIR}/probes"
   : > "$ASIMOV_TEST_MDFIND_PROBES"
@@ -206,6 +208,52 @@ blind_spots() {
   [[ "$output" == *"Spotlight blind spot: ${HOME}/Private Code"* ]] || return 1
   assert_excluded "${HOME}/Private Code/New Project/node_modules"
   assert_cached "${HOME}/Private Code/New Project/node_modules"
+}
+
+# Add project $1, do a scheduled run, and tell if that run found it.
+scheduled_run_finds() {
+  create_project "$1" "package.json" "node_modules"
+  ASIMOV_INTERACTIVE=0 run_asimov
+  [[ "$status" -eq 0 ]] && grep -Fxq "${HOME}/$1/node_modules" "$ASIMOV_TEST_EXCLUSIONS"
+}
+
+@test "blind spot: a scheduled run searches once a day, and after a config change" {
+  mkdir -p "${HOME}/Private/Old/src"
+  blind_spots "Private"
+  local stamp="${HOME}/.cache/asimov/deep_search"
+  write_path_cache
+  scheduled_run_finds "Private/A" || return 1
+  ! scheduled_run_finds "Private/B" || return 1
+
+  # A daily schedule that starts a little early still searches.
+  printf '%s\n' "$(( $(date +%s) - 86390 ))" > "$stamp"
+  scheduled_run_finds "Private/C" || return 1
+  ! scheduled_run_finds "Private/D" || return 1
+
+  write_config "# changed"
+  touch -t 203001010000 "${HOME}/.config/asimov/config"
+  scheduled_run_finds "Private/E" || return 1
+  touch -t 200001010000 "${HOME}/.config/asimov/config"
+  ! scheduled_run_finds "Private/F" || return 1
+
+  echo broken > "$stamp"
+  scheduled_run_finds "Private/G" || return 1
+
+  # A run from a terminal always searches.
+  create_project "Private/H" "package.json" "node_modules"
+  run_asimov
+  assert_excluded "${HOME}/Private/H/node_modules"
+}
+
+@test "[cache] read = false: a scheduled run does the full scan once a day" {
+  write_config "[cache]
+read = false"
+  touch -t 200001010000 "${HOME}/.config/asimov/config"
+  scheduled_run_finds "Code/a" || return 1
+  ! scheduled_run_finds "Code/b" || return 1
+  printf '%s\n' "$(( $(date +%s) - 86390 ))" > "${HOME}/.cache/asimov/deep_search"
+  scheduled_run_finds "Code/c" || return 1
+  assert_excluded "${HOME}/Code/b/node_modules"
 }
 
 @test "blind spot: remembered, so the next run does not ask Spotlight again" {

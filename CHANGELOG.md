@@ -10,6 +10,10 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 
 ### Changed
 
+- A scheduled run goes through the folders that Spotlight does not index at most once a day, and the
+  same goes for the full scan of `[cache] read = false`. So you can schedule Asimov more often
+  without a long search each time. A run from a terminal still searches every time.
+
 ### Fixed
 
 ### Removed

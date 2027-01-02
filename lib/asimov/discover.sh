@@ -283,6 +283,32 @@ list_blind_spots() {
     done < <(printf '%s\n' "$known") | sort -u | dedup_nested_paths
 }
 
+# True when this run may take the time to go through folders with find. A run without a
+# terminal does that once a day, so the schedule can start Asimov far more often. A
+# change to the config file, which can add folders or patterns, makes it due again.
+#
+# 20 hours, not 24: a daily schedule that starts a second early must not skip a day.
+deep_search_due() {
+    [[ -z "$ASIMOV_SCAN_DIR" ]] || return 0
+    env_is_interactive && return 0
+    cache_readable "$ASIMOV_DEEP_SEARCH" || return 0
+    # Written in the same second counts as changed: macOS bash compares whole seconds.
+    [[ "$ASIMOV_DEEP_SEARCH" -nt "$ASIMOV_CONFIG_FILE" ]] || return 0
+    local last age
+    last="$(cat "$ASIMOV_DEEP_SEARCH")"
+    [[ "$last" =~ ^[1-9][0-9]*$ ]] || return 0
+    age=$(( $(date +%s) - last ))
+    [[ "$age" -lt 0 || "$age" -ge 72000 ]]
+}
+
+# Remember when this run started, once its search is complete.
+remember_deep_search() {
+    [[ -z "$ASIMOV_SCAN_DIR" && -z "$ASIMOV_DRY_RUN" && -z "$ASIMOV_NO_WRITE_CACHE" ]] || return 0
+    ensure_cache_dir
+    cache_writable "$ASIMOV_DEEP_SEARCH" || return 0
+    printf '%s\n' "$(( $(date +%s) - SECONDS ))" > "$ASIMOV_DEEP_SEARCH"
+}
+
 # Search the folders listed in file $2 with the same rules as a full scan, and print
 # the matches that are not in the cached paths of file $1 yet. A folder find may not
 # read is skipped, as in a full scan: a scheduled run meets those every time (#140).
