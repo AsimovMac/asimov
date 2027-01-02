@@ -23,6 +23,7 @@ parse_args() {
         doctor) ASIMOV_COMMAND=doctor; shift ;;
         list)   ASIMOV_COMMAND=list;   shift ;;
         spotlight) ASIMOV_COMMAND=spotlight; shift ;;
+        hook)   ASIMOV_COMMAND=hook;   shift ;;
     esac
 
     local arg
@@ -256,6 +257,7 @@ asimov_main() {
         prune)  cmd_prune ;;
         doctor) cmd_doctor ;;
         list)   cmd_list ;;
+        hook)   cmd_hook ;;
         scan)   cmd_scan ;;
     esac
 

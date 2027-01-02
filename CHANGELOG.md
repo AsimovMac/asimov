@@ -14,6 +14,11 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 - `[scan] dirs` and `[scan] extra` accept globs (`*`, `?`, `[...]`), so `dirs = ~/dev-*` covers
   every folder with such a name, also the ones you add later. Thanks @huyz
   ([#169](https://github.com/AsimovMac/asimov/issues/169)).
+- `asimov hook` checks a project in the background right after a command such as `npm install`, so
+  new dependency folders no longer wait for the next scheduled run. It is off until you add one line
+  to your zsh, bash or fish config, see the README. Thanks @jag-k for the design
+  ([#54](https://github.com/AsimovMac/asimov/issues/54),
+  [#175](https://github.com/AsimovMac/asimov/pull/175)).
 
 ### Changed
 
