@@ -6,7 +6,9 @@
 #   path    relative to the scan root (the home directory). Never write ~ or an
 #           absolute path: the loader prefixes $ASIMOV_ROOT.
 #   tool    the tool that owns the cache, lowercase
-#   note    free text, optional
+#   note    free text, optional without variables
+#   variables  environment variables that move this folder, separated by spaces. VAR when the
+#           value is the folder itself, VAR/sub/folder when it is a folder under the value.
 #
 # Only list widely used tools. A niche or small folder belongs in `[fixed_dirs] extra` in the
 # config of the people who have it.
@@ -14,47 +16,54 @@
 #
 # Blank lines and lines starting with # are ignored.
 
-# path	tool	note
-.android/avd	android	emulators
-.bun/install/cache	bun	package cache
-.cache	xdg	XDG cache directory
-.cargo/git	cargo	git dependencies
-.cargo/registry	cargo	crate downloads and sources
-.cocoapods/repos	cocoapods	clones of the spec repos
-.conda/pkgs	conda	package cache, environments are elsewhere
+# Folders inside .cache or Library/Caches are only here for their variables.
+#
+# path	tool	note	variables
+.android/avd	android	emulators	ANDROID_AVD_HOME ANDROID_USER_HOME/avd
+.bun/install/cache	bun	package cache	BUN_INSTALL_CACHE_DIR BUN_INSTALL/install/cache
+.cache	xdg	XDG cache directory	XDG_CACHE_HOME
+.cache/huggingface/hub	huggingface	downloaded models	HF_HUB_CACHE HF_HOME/hub
+.cache/pre-commit	pre-commit	hook environments	PRE_COMMIT_HOME
+.cache/prek	prek	hook environments	PREK_HOME
+.cache/uv	uv	package cache	UV_CACHE_DIR
+.cargo/git	cargo	git dependencies	CARGO_HOME/git
+.cargo/registry	cargo	crate downloads and sources	CARGO_HOME/registry
+.cocoapods/repos	cocoapods	clones of the spec repos	CP_REPOS_DIR
+.conda/pkgs	conda	package cache, environments are elsewhere	CONDA_PKGS_DIRS
 .cursor/extensions	cursor	editor extensions
 .docker/scout/sbom	docker	Scout analysis cache
-.gradle/caches	gradle	download cache
-.gradle/jdks	gradle	downloaded JDKs
-.gradle/wrapper	gradle	wrapper distributions
-.julia/artifacts	julia	downloaded binaries
-.julia/compiled	julia	precompiled packages
-.julia/packages	julia	downloaded packages
-.konan	kotlin	Kotlin/Native compiler and dependencies
+.gradle/caches	gradle	download cache	GRADLE_USER_HOME/caches
+.gradle/jdks	gradle	downloaded JDKs	GRADLE_USER_HOME/jdks
+.gradle/wrapper	gradle	wrapper distributions	GRADLE_USER_HOME/wrapper
+.julia/artifacts	julia	downloaded binaries	JULIA_DEPOT_PATH/artifacts
+.julia/compiled	julia	precompiled packages	JULIA_DEPOT_PATH/compiled
+.julia/packages	julia	downloaded packages	JULIA_DEPOT_PATH/packages
+.konan	kotlin	Kotlin/Native compiler and dependencies	KONAN_DATA_DIR
 .kube/cache	kubernetes	API cache
 .kube/http-cache	kubernetes	HTTP cache
-.local/share/claude/versions	claude-code	downloaded versions
-.local/share/cursor-agent/versions	cursor-agent	downloaded versions
-.local/share/mise/installs	mise	installed tool versions
-.local/share/uv/python	uv	Python versions
+.local/share/claude/versions	claude-code	downloaded versions	XDG_DATA_HOME/claude/versions
+.local/share/cursor-agent/versions	cursor-agent	downloaded versions	XDG_DATA_HOME/cursor-agent/versions
+.local/share/mise/installs	mise	installed tool versions	MISE_DATA_DIR/installs XDG_DATA_HOME/mise/installs
+.local/share/uv/python	uv	Python versions	UV_PYTHON_INSTALL_DIR XDG_DATA_HOME/uv/python
 .m2/repository	maven	local repository
-.minikube/cache	minikube	images and binaries
-.npm/_cacache	npm	content-addressable cache
-.npm/_npx	npm	packages that npx runs
-.nuget/packages	nuget	global packages
-.nvm/versions	nvm	Node.js versions
-.ollama/models	ollama	downloaded models
-.pub-cache/git	dart	git dependencies
-.pub-cache/hosted	dart	downloaded packages
-.pyenv/versions	pyenv	Python versions
-.rustup/toolchains	rustup	installed toolchains
+.minikube/cache	minikube	images and binaries	MINIKUBE_HOME/.minikube/cache
+.npm/_cacache	npm	content-addressable cache	npm_config_cache/_cacache
+.npm/_npx	npm	packages that npx runs	npm_config_cache/_npx
+.nuget/packages	nuget	global packages	NUGET_PACKAGES
+.nvm/versions	nvm	Node.js versions	NVM_DIR/versions
+.ollama/models	ollama	downloaded models	OLLAMA_MODELS
+.pub-cache/git	dart	git dependencies	PUB_CACHE/git
+.pub-cache/hosted	dart	downloaded packages	PUB_CACHE/hosted
+.pyenv/versions	pyenv	Python versions	PYENV_ROOT/versions
+.rustup/toolchains	rustup	installed toolchains	RUSTUP_HOME/toolchains
 .sbt/boot	sbt	downloaded sbt and Scala versions
-.terraform.d/plugin-cache	terraform	provider plugins
-.vagrant.d/boxes	vagrant	base box images
+.terraform.d/plugin-cache	terraform	provider plugins	TF_PLUGIN_CACHE_DIR
+.vagrant.d/boxes	vagrant	base box images	VAGRANT_HOME/boxes
 .vscode/extensions	vscode	editor extensions
-.yarn/berry/cache	yarn	global package cache
-Library/Android/sdk	android	SDK components
+.yarn/berry/cache	yarn	global package cache	YARN_CACHE_FOLDER
+Library/Android/sdk	android	SDK components	ANDROID_HOME
 Library/Arduino15/packages	arduino	board packages and toolchains
+Library/Caches/pip	pip	package cache	PIP_CACHE_DIR
 Library/Developer/CoreSimulator/Devices	xcode	simulators
 Library/Developer/Xcode/DerivedData	xcode	build output of every project
 Library/Developer/Xcode/DocumentationCache	xcode	downloaded documentation
@@ -63,9 +72,9 @@ Library/Developer/Xcode/tvOS DeviceSupport	xcode	symbols, copied from the device
 Library/Developer/Xcode/visionOS DeviceSupport	xcode	symbols, copied from the device again
 Library/Developer/Xcode/watchOS DeviceSupport	xcode	symbols, copied from the device again
 Library/Unity/cache	unity	downloaded packages
-Library/pnpm/store	pnpm	macOS default store
+Library/pnpm/store	pnpm	macOS default store	PNPM_HOME/store XDG_DATA_HOME/pnpm/store
 anaconda3/pkgs	conda	package cache, environments are elsewhere
-fvm/versions	fvm	Flutter SDK versions
-go/pkg/mod	go	module cache (0555 inside; exclude as a whole)
+fvm/versions	fvm	Flutter SDK versions	FVM_CACHE_PATH/versions
+go/pkg/mod	go	module cache (0555 inside; exclude as a whole)	GOMODCACHE GOPATH/pkg/mod
 miniconda3/pkgs	conda	package cache, environments are elsewhere
 miniforge3/pkgs	conda	package cache, environments are elsewhere

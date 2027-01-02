@@ -50,15 +50,20 @@ load_sentinels() {
 
 # Load data/fixed-dirs.tsv into ASIMOV_FIXED_DIRS (absolute).
 # Paths in the file are relative to the root; the root prefix is applied here so
-# the file never has to mention ~ or a username.
+# the file never has to mention ~ or a username. With [fixed_dirs] on, the folders that
+# an environment variable moved are added too (see env.sh).
 load_fixed_dirs() {
     local file="${ASIMOV_DATA}/fixed-dirs.tsv"
     require_data_file "$file"
 
-    local path
-    while IFS=$'\t' read -r path _ || [[ -n "$path" ]]; do
+    [[ "$ASIMOV_CONFIG_FIXED_DIRS_ENABLED" != "true" ]] || load_moved_vars
+
+    local path vars var
+    while IFS=$'\t' read -r path _ _ vars || [[ -n "$path" ]]; do
         [[ -z "$path" || "$path" == '#'* ]] && continue
         ASIMOV_FIXED_DIRS+=("${ASIMOV_ROOT}/${path}")
+        [[ "$ASIMOV_CONFIG_FIXED_DIRS_ENABLED" == "true" ]] || continue
+        for var in $vars; do add_moved_dir "$var"; done
     done < "$file"
 }
 
