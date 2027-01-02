@@ -139,6 +139,7 @@ tests/
   env.bats              # Tests for caches moved with environment variables
   format.bats           # Unit tests for format_size_kb()
   install.bats          # Tests for the installers and the uninstaller
+  hook.bats             # Tests for the hook subcommand
   list.bats             # Tests for the list subcommand
   plist.bats            # Tests for the LaunchAgent plist
   root.bats             # Tests for runs as root, with a mock sudo

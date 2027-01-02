@@ -139,6 +139,7 @@ asimov list   [--quiet]
 asimov prune  [--quiet]
 asimov doctor [--quiet]
 sudo asimov spotlight [--dry-run] [--remove]
+asimov hook [zsh | bash | fish]
 ```
 
 
@@ -266,6 +267,20 @@ Spotlight's Privacy list is a system plist that only root can read or write, whi
 Root rights are used for that system plist only. Asimov reads and writes its own files in `~/.cache/asimov` as you, not as root.
 
 Before writing, Asimov copies `VolumeConfiguration.plist` to `~/.cache/asimov/spotlight-VolumeConfiguration.plist.bak`, skips paths already in the list, and restarts Spotlight's metadata server (`mds`) only when something changed. Every path it adds is recorded, and `--remove` deletes exactly those entries and nothing you added yourself.
+
+### `asimov hook`
+
+Checks a project right after a command such as `npm install`, `uv sync` or `make`, so new dependency folders do not wait for the next scheduled run. It is off until you add the line for your shell and open a new terminal:
+
+| Shell | File | Line |
+| --- | --- | --- |
+| zsh | `~/.zshrc` | `eval "$(asimov hook zsh)"` |
+| bash | `~/.bashrc`, or `~/.bash_profile` for Terminal on macOS | `eval "$(asimov hook bash)"` |
+| fish | `~/.config/fish/config.fish` | `asimov hook fish \| source` |
+
+To turn it off, remove the line. The check runs in the background, on the git repository you are in, or the current folder outside git, plus the [global caches](#global-caches-opt-in) if you turned those on. It does nothing in your home folder itself, and it keeps to your [configuration](#configuration).
+
+The shell sees only what you type. After an install from an editor or a script, run `asimov hook` in the project folder, or let the [schedule](#schedule) find it.
 
 ## Schedule
 
