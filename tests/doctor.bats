@@ -446,3 +446,19 @@ enabled = yes"
   chmod 700 "${HOME}/.cache/asimov"
   [[ "$output" == *"rm -rf ${TEST_TEMP_DIR}/my\\ home/.cache/asimov"* ]]
 }
+
+@test "doctor reads from the plist how often the schedule runs" {
+  local plist="${HOME}/Library/LaunchAgents/com.stevegrunwell.asimov.plist" pair
+  mkdir -p "${HOME}/bin"
+  touch "${HOME}/bin/asimov"; chmod +x "${HOME}/bin/asimov"
+  write_launch_agent "com.stevegrunwell.asimov" "${HOME}/bin/asimov"
+  set_loaded_agents "com.stevegrunwell.asimov"
+  for pair in "86400:runs daily" "3600:runs hourly" "900:runs every 15 minutes"; do
+    plutil -replace StartInterval -integer "${pair%%:*}" "$plist"
+    run_asimov doctor
+    [[ "$output" == *"loaded, ${pair#*:}"* ]] || { echo "$pair: $output"; return 1; }
+  done
+  plutil -remove StartInterval "$plist"
+  run_asimov doctor
+  [[ "$output" == *"loaded, runs on its own schedule"* ]]
+}

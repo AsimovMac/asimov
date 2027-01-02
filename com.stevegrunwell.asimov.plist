@@ -7,11 +7,10 @@
         <key>Program</key>
         <string>/usr/local/bin/asimov</string>
         <key>StartInterval</key>
-        <!-- 24 hours = 60 * 60 * 24 = 86400 -->
-        <!-- 12 hours = 60 * 60 * 12 = 43200 -->
-        <!-- 6 hours = 60 * 60 * 6 = 21600 -->
-        <!-- 2 hours = 60 * 60 * 2 = 7200 -->
-        <!-- 1 hour = 60 * 60 = 3600 -->
-        <integer>86400</integer>
+        <!-- Every 15 minutes. Time Machine makes a backup about every hour. -->
+        <integer>900</integer>
+        <key>ProcessType</key>
+        <!-- Low priority, so a run does not get in the way of your work. -->
+        <string>Background</string>
     </dict>
 </plist>

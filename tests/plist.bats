@@ -50,10 +50,9 @@ PLIST_FILE="${BATS_TEST_DIRNAME}/../com.stevegrunwell.asimov.plist"
 # Scheduling (StartInterval)
 # =============================================================================
 
-@test "plist StartInterval is 86400 (runs once per day)" {
-  local interval
-  interval="$(plutil -extract StartInterval raw "$PLIST_FILE")"
-  [[ "$interval" -eq 86400 ]]
+@test "plist runs every 15 minutes, at low priority" {
+  [[ "$(plutil -extract StartInterval raw "$PLIST_FILE")" -eq 900 ]] || return 1
+  [[ "$(plutil -extract ProcessType raw "$PLIST_FILE")" == "Background" ]]
 }
 
 @test "plist does not use StartCalendarInterval" {

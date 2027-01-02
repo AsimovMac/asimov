@@ -129,6 +129,18 @@ doctor_check_install() {
     return 0
 }
 
+# Print how often the schedule in plist $1 runs, in words.
+doctor_interval() {
+    local seconds
+    seconds="$(/usr/libexec/PlistBuddy -c 'Print :StartInterval' "$1" 2>/dev/null || true)"
+    case "$seconds" in
+        3600)          echo 'hourly' ;;
+        86400)         echo 'daily' ;;
+        ''|*[!0-9]*)   echo 'on its own schedule' ;;
+        *)             echo "every $((seconds / 60)) minutes" ;;
+    esac
+}
+
 doctor_check_schedule() {
     doctor_heading 'Schedule'
 
@@ -159,7 +171,7 @@ doctor_check_schedule() {
         fi
 
         if launchctl list "$label" >/dev/null 2>&1; then
-            doctor_ok "${label} — loaded, runs daily"
+            doctor_ok "${label} — loaded, runs $(doctor_interval "$plist")"
         elif [[ "$label" == "$ASIMOV_CURRENT_LABEL" ]]; then
             doctor_problem "${label}: installed but not loaded, so it never runs"
             doctor_fix "launchctl bootstrap gui/\$(id -u) $(printf %q "$plist")"

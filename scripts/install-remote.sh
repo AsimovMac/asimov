@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Install the latest asimov release from GitHub without cloning the repo.
-# Installs to ~/.local and sets up a daily launchd schedule.
+# Installs to ~/.local and sets up a launchd schedule.
 #
 # Usage:
 #   curl -fsSL https://raw.githubusercontent.com/AsimovMac/asimov/main/scripts/install-remote.sh | bash
@@ -84,7 +84,7 @@ main() {
     printf '  Binary: %s/asimov\n' "$BIN_DIR"
     printf '  Library: %s\n' "$LIBEXEC_DIR"
     printf '  Data: %s\n' "$SHARE_DIR"
-    printf '  Schedule: daily (launchd)\n'
+    printf '  Schedule: every 15 minutes (launchd)\n'
     printf '\n'
 
     # Check if ~/.local/bin is in PATH
