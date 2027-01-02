@@ -19,8 +19,9 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 Asimov can now check a project right after you install something in it, and it finds caches that
 you moved to another folder.
 
-Do you use `[fixed_dirs] enabled = true`? Then the next run can leave out more than before, if you
-moved a cache. Preview it with `asimov --dry-run`.
+Do you use `[fixed_dirs] enabled = true`, and did you move a cache with an environment variable?
+Then run `asimov` once in a terminal after you update, because the scheduled run does not know your
+variables until then. It can leave out more than before, so preview it with `asimov --dry-run`.
 
 ### Added
 
