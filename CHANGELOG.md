@@ -10,6 +10,10 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 
 ### Changed
 
+- The curl and source installs run Asimov every 15 minutes instead of once a day, at low priority, so
+  a new project is far less likely to get into a backup first. Homebrew still runs it once a day:
+  its formula sets that. `asimov doctor` shows how often yours runs
+  ([#54](https://github.com/AsimovMac/asimov/issues/54)).
 - A scheduled run goes through the folders that Spotlight does not index at most once a day, and the
   same goes for the full scan of `[cache] read = false`. So you can schedule Asimov more often
   without a long search each time. A run from a terminal still searches every time.

@@ -11,7 +11,7 @@
 
 Every Time Machine snapshot copies your `node_modules`, `.venv`, `target`, `DerivedData`; gigabytes of files you can rebuild with one command. With git worktrees and AI coding agents spinning up parallel copies of every project, that waste compounds fast.
 
-Asimov scans your home directory, finds dependency folders next to their config files, and tells Time Machine to skip them. Install once, run daily, forget it exists.
+Asimov scans your home directory, finds dependency folders next to their config files, and tells Time Machine to skip them. Install once, forget it exists.
 
 ## Install
 
@@ -39,7 +39,7 @@ asimov --dry-run    # preview what would be excluded — changes nothing
 asimov              # apply
 ```
 
-That's it. Asimov then runs itself once a day, every day. Add `--stats` to either command to see sizes and how much space you're saving.
+That's it. Asimov then runs itself in the background. Add `--stats` to either command to see sizes and how much space you're saving.
 
 See [other install methods](#other-install-methods) to build from source.
 
@@ -286,7 +286,7 @@ The shell sees only what you type. After an install from an editor or a script, 
 
 ## Schedule
 
-Asimov can run once a day as a launchd job. The commands depend on how you installed it. With any install method, `asimov` runs it once right now and `asimov doctor` tells you whether it is scheduled.
+Asimov runs in the background as a launchd job. The curl and source installs run it every 15 minutes, because Time Machine makes a backup about every hour. With Homebrew it runs once a day: the Homebrew formula sets that. The commands depend on how you installed it. With any install method, `asimov` runs it once right now and `asimov doctor` tells you whether it is scheduled.
 
 ### Homebrew
 
@@ -313,6 +313,14 @@ To start a stopped schedule again:
 ```sh
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.stevegrunwell.asimov.plist   # curl or source install
 make install                                                                             # source install, from the clone
+```
+
+To run it once a day instead, change the interval and load the schedule again. Installing an update sets it back to 15 minutes.
+
+```sh
+plutil -replace StartInterval -integer 86400 ~/Library/LaunchAgents/com.stevegrunwell.asimov.plist
+launchctl bootout   gui/$(id -u)/com.stevegrunwell.asimov
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.stevegrunwell.asimov.plist
 ```
 
 ### Running as root
