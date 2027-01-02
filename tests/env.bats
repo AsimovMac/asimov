@@ -19,9 +19,9 @@ fixed_dirs_on() {
 }
 
 @test "a run uses its own variables before the saved ones" {
-  mkdir -p "${HOME}/saved" "${HOME}/current"
   fixed_dirs_on
-  ASIMOV_INTERACTIVE=1 OLLAMA_MODELS="${HOME}/saved" run_asimov --dry-run
+  ASIMOV_INTERACTIVE=1 OLLAMA_MODELS="${HOME}/saved" run_asimov
+  mkdir -p "${HOME}/saved" "${HOME}/current"
   OLLAMA_MODELS="${HOME}/current" run_asimov
 
   assert_excluded "${HOME}/current" || return 1

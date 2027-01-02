@@ -49,56 +49,39 @@ current_env_records() {
     return 0
 }
 
-# Print the NAME=value records to use, the winning one first.
-env_records() {
-    current_env_records
-    # A run from a terminal replaces what is saved, so a variable you removed is
-    # forgotten. Other runs add the saved ones behind their own.
-    env_is_interactive && return 0
-    read_state "$ASIMOV_ENV_STATE" || true
-}
-
-# Write down this terminal's variables for the runs that can't see them. Only a
-# scan does that: doctor and list change nothing.
-save_env() {
-    [[ "$ASIMOV_COMMAND" == scan ]] || return 0
-    [[ -z "$ASIMOV_DRY_RUN" && -z "$ASIMOV_NO_WRITE_CACHE" ]] || return 0
-    env_is_interactive || return 0
+# Make the variables known to add_moved_dir. A scan from a terminal saves the ones it
+# sees, which also forgets a variable you removed. Any other run reads the saved ones
+# into ASIMOV_SAVED_<name>. doctor, list and --dry-run save nothing.
+load_moved_vars() {
+    if ! env_is_interactive; then
+        local line
+        while IFS= read -r line; do
+            [[ "$line" =~ ^([A-Za-z_]+)=(.+)$ ]] || continue
+            printf -v "ASIMOV_SAVED_${BASH_REMATCH[1]}" '%s' "${BASH_REMATCH[2]}"
+        done < <(read_state "$ASIMOV_ENV_STATE" || true)
+        return 0
+    fi
+    [[ "$ASIMOV_COMMAND" == scan && -z "$ASIMOV_DRY_RUN" && -z "$ASIMOV_NO_WRITE_CACHE" ]] || return 0
     ensure_cache_dir
     cache_writable "$ASIMOV_ENV_STATE" || return 0
     current_env_records | write_state "$ASIMOV_ENV_STATE" || true
 }
 
-# Append to ASIMOV_FIXED_DIRS the folders of data/fixed-dirs.tsv that a variable
-# moved. Sets ASIMOV_ENV_DIRS_COUNT.
-load_env_dirs() {
-    ASIMOV_ENV_DIRS_COUNT=0
-    [[ "$ASIMOV_CONFIG_FIXED_DIRS_ENABLED" == "true" ]] || return 0
-    save_env
-
-    # Looked up as text, not read from a here-string, which can hang (#138).
-    local path vars var value dir known records key nl=$'\n'
-    records="${nl}$(env_records)${nl}"
-    while IFS=$'\t' read -r path _ _ vars || [[ -n "$path" ]]; do
-        [[ -z "$path" || "$path" == '#'* ]] && continue
-        for var in $vars; do
-            key="${nl}${var%%/*}="
-            [[ "$records" == *"$key"* ]] || continue
-            value="${records#*"$key"}"
-            value="${value%%"$nl"*}"
-            # GOPATH, CONDA_PKGS_DIRS and JULIA_DEPOT_PATH can list several folders; take the first.
-            value="${value%%:*}"
-            value="${value/#\~/$ASIMOV_ROOT}"
-            [[ -n "$value" ]] || continue
-            dir="${value%/}"
-            [[ "$var" != */* ]] || dir="${dir}/${var#*/}"
-            [[ -d "$dir" ]] && is_safe_env_dir "$dir" || continue
-            for known in "${ASIMOV_FIXED_DIRS[@]}"; do
-                [[ "$known" == "$dir" ]] && continue 2
-            done
-            ASIMOV_FIXED_DIRS+=("$dir")
-            ASIMOV_ENV_DIRS_COUNT=$((ASIMOV_ENV_DIRS_COUNT + 1))
-        done
-    done < "${ASIMOV_DATA}/fixed-dirs.tsv"
+# Add the folder that $1, VAR or VAR/sub/folder, points at to ASIMOV_FIXED_DIRS. This
+# run's own variable wins from a saved one.
+add_moved_dir() {
+    local name="${1%%/*}" saved dir
+    saved="ASIMOV_SAVED_${name}"
+    dir="${!name:-${!saved:-}}"
+    # GOPATH, CONDA_PKGS_DIRS and JULIA_DEPOT_PATH can list several folders; take the first.
+    dir="${dir%%:*}"
+    [[ -n "$dir" ]] || return 0
+    dir="${dir/#\~/$ASIMOV_ROOT}"
+    dir="${dir%/}"
+    [[ "$1" != */* ]] || dir="${dir}/${1#*/}"
+    # It must exist, because a path that does not is taken for a glob.
+    if [[ -d "$dir" ]] && is_safe_env_dir "$dir"; then
+        ASIMOV_FIXED_DIRS+=("$dir")
+    fi
     return 0
 }
