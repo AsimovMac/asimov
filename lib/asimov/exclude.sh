@@ -153,6 +153,16 @@ exclude_paths_from_stdin() {
             fi
             continue
         fi
+        # Time Machine will not say, but an earlier run excluded it: keep that, as a
+        # cached run does, instead of reporting a failure (#180).
+        if [[ "$status" == '[UNKNOWN' || "$status" == '[UNREADABLE' ]] \
+            && [[ $'\n'"${ASIMOV_KNOWN_EXCLUDED:-}"$'\n' == *$'\n'"$path"$'\n'* ]]; then
+            [[ -z "$ASIMOV_DRY_RUN" && -z "$ASIMOV_NO_WRITE_CACHE" ]] && append_state "$path" "$ASIMOV_EXCLUDED_STATE"
+            if [[ -n "$ASIMOV_VERBOSE" ]]; then
+                echo "- ${path} was excluded by an earlier run and cannot be checked now, skipping."
+            fi
+            continue
+        fi
         if [[ -n "$ASIMOV_DRY_RUN" ]]; then
             record_excluded_path "$path" "Would exclude: ${path}"
             continue
