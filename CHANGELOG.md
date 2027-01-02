@@ -10,6 +10,17 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 
 ### Changed
 
+### Fixed
+
+### Removed
+
+## [0.16.0] — 2027-01-02
+
+Asimov now runs every 15 minutes if you installed it with curl or from source. To get that, run the
+installer again. With Homebrew it still runs once a day for now.
+
+### Changed
+
 - The curl and source installs run Asimov every 15 minutes instead of once a day, at low priority, so
   a new project is far less likely to get into a backup first. Homebrew still runs it once a day:
   its formula sets that. `asimov doctor` shows how often yours runs
@@ -17,10 +28,6 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 - A scheduled run goes through the folders that Spotlight does not index at most once a day, and the
   same goes for the full scan of `[cache] read = false`. So you can schedule Asimov more often
   without a long search each time. A run from a terminal still searches every time.
-
-### Fixed
-
-### Removed
 
 ## [0.15.0] — 2027-01-02
 
@@ -621,7 +628,8 @@ v0.8.0, after a `v0.9.0-beta.1`/`beta.2` testing round.
 Initial public release.
 
 
-[Unreleased]: https://github.com/AsimovMac/asimov/compare/v0.15.0...main
+[Unreleased]: https://github.com/AsimovMac/asimov/compare/v0.16.0...main
+[0.16.0]: https://github.com/AsimovMac/asimov/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/AsimovMac/asimov/compare/v0.14.1...v0.15.0
 [0.14.1]: https://github.com/AsimovMac/asimov/compare/v0.14.0...v0.14.1
 [0.14.0]: https://github.com/AsimovMac/asimov/compare/v0.13.0...v0.14.0
