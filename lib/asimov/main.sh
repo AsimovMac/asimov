@@ -160,12 +160,17 @@ scan_from_cache() {
     discover_new_paths_via_mdfind "$cached_valid" > "$new_paths"
     verbose_timing "Spotlight discovery: $(wc -l < "$new_paths" | tr -d ' ') new paths"
 
-    list_blind_spots > "$blind_spots"
+    if deep_search_due; then
+        list_blind_spots > "$blind_spots"
+    else
+        verbose_timing "Folders that Spotlight does not index were searched less than a day ago, skipping them"
+    fi
     if [[ -s "$blind_spots" ]]; then
         [[ -z "$ASIMOV_QUIET" ]] && printf '%s🔦 Searching %s folder(s) that Spotlight does not index…%s\n' \
             "$ASIMOV_COLOR_INFO" "$(wc -l < "$blind_spots" | tr -d ' ')" "$ASIMOV_COLOR_RESET"
         discover_new_paths_in_blind_spots "$cached_valid" "$blind_spots" >> "$new_paths"
     fi
+    [[ ! -e "$blind_spots" ]] || remember_deep_search
 
     # Exclude all paths (cached + new), deduped to remove nested redundancies.
     # Time Machine exclusions are recursive, so excluding a parent covers descendants.
@@ -214,11 +219,14 @@ scan_full() {
     # that file as proof that the whole home folder was scanned.
     if [[ -z "$ASIMOV_SCAN_DIR" && -z "$ASIMOV_DRY_RUN" && -z "$ASIMOV_NO_WRITE_CACHE" ]] \
         && { ensure_cache_dir; cache_writable "$ASIMOV_PATH_CACHE"; }; then
+        # Gone until this scan is complete, so an interrupted one is not taken for it.
+        rm -f "$ASIMOV_DEEP_SEARCH"
         init_path_cache
         { find -H "${ASIMOV_SCAN_DIRS[@]}" \( "${find_parameters_skip[@]}" \) \( -false "${find_parameters_vendor[@]}" \) \
             || true; } | tee -a "$ASIMOV_PATH_CACHE" | sort -u | dedup_nested_paths | exclude_paths_from_stdin
         verbose_timing "Find + exclude complete"
         finalize_path_cache
+        remember_deep_search
         verbose_timing "Cache finalized"
     else
         { find -H "${ASIMOV_SCAN_DIRS[@]}" \( "${find_parameters_skip[@]}" \) \( -false "${find_parameters_vendor[@]}" \) \
@@ -242,9 +250,9 @@ asimov_main() {
     fi
     load_config
 
-    # [cache] read = false makes every run behave as if --no-read-cache were
-    # passed, so a scheduled run can do a full scan without editing its plist.
-    if [[ "$ASIMOV_CONFIG_CACHE_READ" == "false" ]]; then
+    # [cache] read = false makes a run behave as if --no-read-cache were passed, so a
+    # scheduled run can do a full scan without editing its plist.
+    if [[ "$ASIMOV_CONFIG_CACHE_READ" == "false" ]] && deep_search_due; then
         ASIMOV_NO_READ_CACHE=1
     fi
 

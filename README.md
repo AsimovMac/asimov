@@ -206,11 +206,13 @@ A cached run finds new projects through Spotlight, which can miss some, such as 
 
 A folder that Spotlight does not index, for example because you added `~/Code` to its privacy list, is searched directly instead, so new projects there are found too. Asimov looks at the folders directly inside your home folder (or scan root) and checks again every week; `--verbose` names the ones it searches. An unindexed folder deeper down still needs a full scan.
 
-To make every run a full scan, including the scheduled one, turn cache reads off in the [config file](#configuration). Each run then takes as long as a first run: about half a minute for a typical home folder, against a few seconds for a cached run. The cache is still written, so you can switch back at any time:
+That search can take minutes, so a scheduled run does it at most once a day, and again after you change the config file. A run you start in a terminal always does it.
+
+To make every run from a terminal a full scan, and the scheduled one once a day, turn cache reads off in the [config file](#configuration). A full scan takes as long as a first run: about half a minute for a typical home folder, against a few seconds for a cached run. The cache is still written, so you can switch back at any time:
 
 ```ini
 [cache]
-read = false                     # every run behaves as if --no-read-cache were passed
+read = false                     # as if --no-read-cache were passed, once a day on a schedule
 ```
 
 
