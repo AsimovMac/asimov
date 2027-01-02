@@ -8,9 +8,28 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 
 ### Added
 
+### Changed
+
+### Fixed
+
+### Removed
+
+## [0.15.0] — 2027-01-02
+
+Asimov can now check a project right after you install something in it, and it finds caches that
+you moved to another folder.
+
+Do you use `[fixed_dirs] enabled = true`, and did you move a cache with an environment variable?
+Then run `asimov` once in a terminal after you update, because the scheduled run does not know your
+variables until then. It can leave out more than before, so preview it with `asimov --dry-run`.
+
+### Added
+
 - With `[fixed_dirs] enabled = true`, caches moved with environment variables such as
   `CARGO_HOME`, `OLLAMA_MODELS` or `XDG_DATA_HOME` are excluded too. A run from a terminal
-  remembers them for the scheduled run.
+  remembers them for the scheduled run. A variable that points at your home folder, or at a
+  personal folder such as `Documents`, is ignored. Thanks @jag-k
+  ([#173](https://github.com/AsimovMac/asimov/pull/173)).
 - `[scan] dirs` and `[scan] extra` accept globs (`*`, `?`, `[...]`), so `dirs = ~/dev-*` covers
   every folder with such a name, also the ones you add later. Thanks @huyz
   ([#169](https://github.com/AsimovMac/asimov/issues/169)).
@@ -20,15 +39,12 @@ This project adheres to [Semantic Versioning](http://semver.org/).
   ([#54](https://github.com/AsimovMac/asimov/issues/54),
   [#175](https://github.com/AsimovMac/asimov/pull/175)).
 
-### Changed
-
 ### Fixed
 
 - A scheduled `asimov --full-scan` no longer reports directories as failed that an earlier run
   excluded, when macOS does not let it check them, such as another app's caches without Full Disk
-  Access ([#180](https://github.com/AsimovMac/asimov/issues/180)).
-
-### Removed
+  Access. Thanks @Soham1660 for the fix and @tplk for the report
+  ([#180](https://github.com/AsimovMac/asimov/issues/180)).
 
 ## [0.14.1] — 2026-12-24
 
@@ -597,7 +613,8 @@ v0.8.0, after a `v0.9.0-beta.1`/`beta.2` testing round.
 Initial public release.
 
 
-[Unreleased]: https://github.com/AsimovMac/asimov/compare/v0.14.1...main
+[Unreleased]: https://github.com/AsimovMac/asimov/compare/v0.15.0...main
+[0.15.0]: https://github.com/AsimovMac/asimov/compare/v0.14.1...v0.15.0
 [0.14.1]: https://github.com/AsimovMac/asimov/compare/v0.14.0...v0.14.1
 [0.14.0]: https://github.com/AsimovMac/asimov/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/AsimovMac/asimov/compare/v0.12.0...v0.13.0

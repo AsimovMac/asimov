@@ -27,12 +27,16 @@ env_dir_variables() {
 }
 
 # True when $1 is safe to exclude as a whole: an absolute path that is neither the
-# home folder nor anything above it. XDG_CACHE_HOME="$HOME" must not take the
-# whole home folder out of the backups. Compared with -ef, not as text: a symlink,
-# "//" or another letter case can name the same folder.
+# home folder, nor anything above it, nor one of the personal folders macOS makes in
+# it. XDG_CACHE_HOME="$HOME" must not take the whole home folder out of the backups.
+# Compared with -ef, not as text: a symlink, "//" or another letter case can name the
+# same folder.
 is_safe_env_dir() {
-    local dir="$1" above="${ASIMOV_ROOT%/}"
+    local dir="$1" above="${ASIMOV_ROOT%/}" name
     [[ "$dir" == /* && "$dir" != *$'\n'* ]] || return 1
+    for name in Desktop Documents Downloads Library "Library/Application Support" Movies Music Pictures Public; do
+        [[ "$dir" -ef "${ASIMOV_ROOT}/${name}" ]] && return 1
+    done
     while [[ -n "$above" ]]; do
         [[ "$dir" -ef "$above" ]] && return 1
         above="${above%/*}"
