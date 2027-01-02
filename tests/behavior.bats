@@ -844,6 +844,28 @@ dirs = ${external}"
   rm -rf "$external"
 }
 
+@test "config [scan] dirs and extra accept globs" {
+  create_project "dev-api" "package.json" "node_modules"
+  create_project "dev-my web" "package.json" "node_modules"
+  create_project "other" "package.json" "node_modules"
+  write_config "[scan]
+dirs = ~/dev-*
+dirs = ~/nothing-*"
+  run_asimov
+  [[ "$status" -eq 0 ]] || return 1
+  [[ "$output" == *"skipping: ${HOME}/nothing-*"* ]] || return 1
+  assert_only_excluded "${HOME}/dev-api/node_modules" "${HOME}/dev-my web/node_modules" || return 1
+
+  local outside="${TEST_TEMP_DIR}/outside"
+  mkdir -p "${outside}/dev-1/node_modules"
+  touch "${outside}/dev-1/package.json"
+  write_config "[scan]
+extra = ${outside}/dev-?"
+  run_asimov --full-scan
+  assert_excluded "${outside}/dev-1/node_modules" || return 1
+  assert_excluded "${HOME}/other/node_modules"
+}
+
 @test "config [scan] dirs all missing exits with an error" {
   write_config "[scan]
 dirs = /does/not/exist"

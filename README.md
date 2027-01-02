@@ -328,6 +328,8 @@ extra = /Volumes/Work/clients    # ~ is expanded, e.g. extra = ~/Sites
 
 Your home directory is always scanned; these are added to it. Configured directories that don't exist (an unmounted volume, say) are skipped with a warning instead of failing the run. Passing a directory on the command line (`asimov /some/path`) still overrides everything and scans only that path. Such a run does not write the [path cache](#asimov-prune), so if you have never run plain `asimov`, every `asimov /some/path` is a full scan of that path.
 
+A path can contain `*`, `?` or `[...]`, both here and in `dirs` below: `~/dev-*` covers `~/dev-api`, `~/dev-web` and every folder like that you add later.
+
 Only keep projects under a subset of home — say `~/Code` — and don't want the rest of home scanned at all? Use `dirs` instead of `extra`. It's an exhaustive list: home is scanned only if you list it.
 
 ```ini

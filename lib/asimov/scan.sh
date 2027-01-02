@@ -10,6 +10,22 @@ absolute_dir() {
     (CDPATH='' cd -- "$1" 2>/dev/null && pwd) || printf '%s\n' "$1"
 }
 
+# Append the directories that the configured entries $@ stand for to ASIMOV_SCAN_DIRS.
+# An entry can be a glob, read the same way as in [fixed_dirs] extra. One that stands
+# for nothing is warned about and skipped.
+add_scan_dirs() {
+    local entry dir found
+    for entry in "$@"; do
+        found=false
+        while IFS= read -r dir; do
+            found=true
+            ASIMOV_SCAN_DIRS+=("$(absolute_dir "$dir")")
+        done < <(expand_fixed_dir "$entry")
+        [[ "$found" == true || -n "$ASIMOV_QUIET" ]] || \
+            msg_warn "asimov: configured scan directory does not exist, skipping: ${entry}"
+    done
+}
+
 # Resolve the set of directories to scan into ASIMOV_SCAN_DIRS.
 #   - A positional CLI argument overrides everything: scan only that directory.
 #   - Otherwise, [scan] dirs in config (if set) is the exhaustive list of roots to
@@ -35,19 +51,11 @@ resolve_scan_dirs() {
         return 0
     fi
 
-    local scan_dir
     if [[ ${#ASIMOV_CONFIG_SCAN_DIRS_ONLY[@]} -gt 0 ]]; then
         if [[ ${#ASIMOV_CONFIG_SCAN_DIRS[@]} -gt 0 && -z "$ASIMOV_QUIET" ]]; then
             msg_warn "asimov: [scan] dirs is set, ignoring [scan] extra"
         fi
-        for scan_dir in "${ASIMOV_CONFIG_SCAN_DIRS_ONLY[@]}"; do
-            if [[ ! -d "$scan_dir" ]]; then
-                [[ -z "$ASIMOV_QUIET" ]] && \
-                    msg_warn "asimov: configured scan directory does not exist, skipping: ${scan_dir}"
-                continue
-            fi
-            ASIMOV_SCAN_DIRS+=("$(absolute_dir "$scan_dir")")
-        done
+        add_scan_dirs "${ASIMOV_CONFIG_SCAN_DIRS_ONLY[@]}"
 
         if [[ ${#ASIMOV_SCAN_DIRS[@]} -eq 0 ]]; then
             msg_error "asimov: none of the [scan] dirs in ${ASIMOV_CONFIG_FILE} exist"
@@ -55,14 +63,7 @@ resolve_scan_dirs() {
         fi
     else
         ASIMOV_SCAN_DIRS=("$ASIMOV_ROOT")
-        for scan_dir in ${ASIMOV_CONFIG_SCAN_DIRS[@]+"${ASIMOV_CONFIG_SCAN_DIRS[@]}"}; do
-            if [[ ! -d "$scan_dir" ]]; then
-                [[ -z "$ASIMOV_QUIET" ]] && \
-                    msg_warn "asimov: configured scan directory does not exist, skipping: ${scan_dir}"
-                continue
-            fi
-            ASIMOV_SCAN_DIRS+=("$(absolute_dir "$scan_dir")")
-        done
+        add_scan_dirs ${ASIMOV_CONFIG_SCAN_DIRS[@]+"${ASIMOV_CONFIG_SCAN_DIRS[@]}"}
     fi
 
     prune_nested_scan_dirs

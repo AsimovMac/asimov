@@ -11,6 +11,9 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 - With `[fixed_dirs] enabled = true`, caches moved with environment variables such as
   `CARGO_HOME`, `OLLAMA_MODELS` or `XDG_DATA_HOME` are excluded too. A run from a terminal
   remembers them for the scheduled run.
+- `[scan] dirs` and `[scan] extra` accept globs (`*`, `?`, `[...]`), so `dirs = ~/dev-*` covers
+  every folder with such a name, also the ones you add later. Thanks @huyz
+  ([#169](https://github.com/AsimovMac/asimov/issues/169)).
 
 ### Changed
 
